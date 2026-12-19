@@ -255,7 +255,10 @@ def parse_args(argv=None) -> argparse.Namespace:
     src.add_argument("--f-clk", type=float, default=50e6,
                      help="clock / sampling frequency in Hz")
     src.add_argument("--nbits", type=int, default=16,
-                     help="word length of coefficients and samples (signed)")
+                     help="coefficient word length (signed); also the data word "
+                          "length unless --data-bits is given")
+    src.add_argument("--data-bits", type=int, default=None,
+                     help="data word length of the test signal (signed; default: --nbits)")
 
     tb = p.add_argument_group("test signal")
     tb.add_argument("--f1", type=float, default=2e5, help="first tone, Hz")
@@ -277,8 +280,11 @@ def parse_args(argv=None) -> argparse.Namespace:
 
 def validate(args: argparse.Namespace) -> None:
     nyquist = args.f_clk / 2
-    if not 2 <= args.nbits <= 32:
-        raise ValueError("--nbits must be between 2 and 32")
+    if args.data_bits is None:
+        args.data_bits = args.nbits
+    for name in ("nbits", "data_bits"):
+        if not 2 <= getattr(args, name) <= 32:
+            raise ValueError(f"--{name.replace('_', '-')} must be between 2 and 32")
     if args.coeff_file is None and args.taps < 3:
         raise ValueError("--taps must be at least 3")
     if args.f_cut is not None and not 0 < args.f_cut < nyquist:
@@ -313,7 +319,8 @@ def main(argv=None) -> int:
     error_lsb = np.abs(codes - h * scale).max()
 
     print(f"Coefficients : {len(h)} taps ({origin})")
-    print(f"Word length  : {args.nbits} bits, Q1.{args.nbits - 1}, f_clk = {args.f_clk / 1e6:g} MHz")
+    print(f"Word length  : coefficients {args.nbits} bits (Q1.{args.nbits - 1}), "
+          f"data {args.data_bits} bits, f_clk = {args.f_clk / 1e6:g} MHz")
     print(f"DC gain      : {h.sum():.6f} (float), {codes.sum() / scale:.6f} (quantized)")
     print(f"Max rounding error: {error_lsb:.3f} LSB")
     if n_clipped:
@@ -326,19 +333,19 @@ def main(argv=None) -> int:
     n_signal = max(N_ANALYSIS, args.vector_length)
     t, x = make_test_signal(args.f_clk, args.f1, args.f2, n_signal)
     y = np.convolve(x, h, mode="same")  # centered: delay-compensated reference
-    x_codes, _, _ = quantize(x[: args.vector_length], args.nbits)
+    x_codes, _, _ = quantize(x[: args.vector_length], args.data_bits)
 
     # ---- Output files -----------------------------------------------------
     if not args.no_write:
         coeff_path = args.project_root / COEFF_DIR / f"M{len(codes)}_coefficients.dat"
         signal_path = args.project_root / SIGNAL_DIR / "input_signal.dat"
         write_hex_file(coeff_path, codes, args.nbits)
-        write_hex_file(signal_path, x_codes, args.nbits)
+        write_hex_file(signal_path, x_codes, args.data_bits)
 
         # Read the files back to make sure the stored words decode to the same values.
         if not np.array_equal(read_hex_file(coeff_path, args.nbits), codes):
             raise RuntimeError(f"round-trip check failed for {coeff_path}")
-        if not np.array_equal(read_hex_file(signal_path, args.nbits), x_codes):
+        if not np.array_equal(read_hex_file(signal_path, args.data_bits), x_codes):
             raise RuntimeError(f"round-trip check failed for {signal_path}")
 
         print(f"\nCoefficients written to {coeff_path} ({len(codes)} words)")

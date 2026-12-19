@@ -1,8 +1,16 @@
 //! @title Testbench firx2_param
 //! @author Juan Ignacio Morales (morales.juan.ignacio@gmail.com)
-//! @version 2.0
+//! @version 3.0
 //! @date 2026-12-19
-//! @brief Testbench for the interpolation FIR filter with parameterized number of coefficients, noisy input data
+//! @brief Testbench for the interpolation FIR filter: reads input_signal.dat and writes the filter output to out.txt
+//!
+//! The configuration (DataBits, CoeffBits, NCoeff, Coeff_File, NData) comes from
+//! sim_cfg.vh when the macro SIM_CFG is defined (run_fir.tcl does this and
+//! generates the file), otherwise from the defaults below.
+//!
+//! out.txt holds one signed decimal per clock cycle, sampled half a period
+//! after each rising edge. Line 0 is the idle output before the first sample.
+//! check_sim.py compares it with a bit-exact fixed-point model.
 
 `timescale 1ns / 1ps
 
@@ -11,12 +19,17 @@ module firx2_param_tb;
     // --------------------------------------------------------------- //
     //******************* Parameter Declarations **********************//
     // --------------------------------------------------------------- //
+`ifdef SIM_CFG
+    `include "sim_cfg.vh"
+`else
     parameter   DataBits        = 16;                       //! Data word length in bits
     parameter   CoeffBits       = 16;                       //! Coefficient word length in bits (must match --nbits of fir_coeff.py)
     parameter   NCoeff          = 81;                       //! Number of coefficients
     parameter   Coeff_File      = "M81_coefficients.dat";   //! Coefficients filename
     parameter   NData           = 1000;                     //! Number of data samples
+`endif
     parameter   CLK_PERIOD      = 20;                       //! Clock period in ns (f=50MHz)
+    localparam  NFlush          = 2*NCoeff + 8;             //! Zero samples fed after the vector to flush the filter
 
     // --------------------------------------------------------------- //
     //******************** Register Declarations **********************//
@@ -24,7 +37,9 @@ module firx2_param_tb;
     reg                     rst;                    //! Reset
     reg                     clk;                    //! Clock
     reg [DataBits-1:0]      data_mem [0:NData-1];   //! Input data
-    reg [9:0]               idx;                    //! Index to read the data
+    integer                 idx;                    //! Index into the input vector (NData = idle, input forced to zero)
+    integer                 fout;                   //! Output file handle
+    integer                 j;                      //! Flush counter
 
     // --------------------------------------------------------------- //
     //*********************** Wire Declarations ***********************//
@@ -54,12 +69,16 @@ module firx2_param_tb;
 
     initial begin
 
+        $display("CFG: DataBits=%0d CoeffBits=%0d NCoeff=%0d NData=%0d Coeff_File=%0s",
+                 DataBits, CoeffBits, NCoeff, NData, Coeff_File);
+
         // Read the data from the file
         $readmemh("input_signal.dat", data_mem, 0, NData-1);
+        fout = $fopen("out.txt", "w");
 
         // Initialize Inputs
         rst         = 1'b0;
-        idx         = 10'd0;
+        idx         = NData;                        // Idle: data_in = 0
 
         // All stimulus is applied half a period after a rising clock edge, so
         // that it never changes at the same time as the DUT samples it.
@@ -72,19 +91,26 @@ module firx2_param_tb;
         rst         = 1'b0;
         #(20*CLK_PERIOD);
 
-        // Walk through the input vector and feed the filter
+        // Walk through the input vector and feed the filter. The output seen
+        // here is the one produced by the previous rising edge.
         for (idx = 0; idx < NData; idx = idx + 1)
             begin
+            $fdisplay(fout, "%0d", $signed(data_out));
             #CLK_PERIOD;
             end
 
         // Flush the pipeline and the delay line with zeros
-        #(2*NCoeff*CLK_PERIOD);
+        for (j = 0; j < NFlush; j = j + 1)
+            begin
+            $fdisplay(fout, "%0d", $signed(data_out));
+            #CLK_PERIOD;
+            end
 
+        $fclose(fout);
         $finish;
     end
 
-    assign data_in = (idx < NData) ? data_mem[idx] : {DataBits{1'b0}};
+    assign data_in = (idx >= 0 && idx < NData) ? data_mem[idx] : {DataBits{1'b0}};
 
     //-------------------------- Generate Clock ------------------------------
     initial
@@ -92,10 +118,5 @@ module firx2_param_tb;
 
     always
         #(CLK_PERIOD/2) clk = !clk;
-
-    //-------------------------- Signal Monitor ------------------------------
-    initial begin
-        $monitor("Time = %0t | data_in = %h | data_out = %h | rst = %b", $time, data_in, data_out, rst);
-    end
 
 endmodule
