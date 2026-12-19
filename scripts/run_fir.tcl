@@ -203,7 +203,11 @@ proc run_one {overrides} {
             if {$c(vcd_skip_us) > 0} { puts $dump "run $c(vcd_skip_us) us" }
             if {$c(vcd)} {
                 puts $dump "open_vcd waves.vcd"
-                puts $dump "log_vcd \[get_objects /$tb/data_in /$tb/data_out\]"
+                # clk and rst are needed to sample the data at the clock edges.
+                # A missing signal only prints a warning in the xsim log.
+                puts $dump "foreach s \{clk rst data_in data_out\} \{"
+                puts $dump "    if \{\[catch \{log_vcd \[get_objects /$tb/\$s\]\} err\]\} \{ puts \"WARNING: \$s not logged: \$err\" \}"
+                puts $dump "\}"
             }
             puts $dump "run all"
             if {$c(vcd)} { puts $dump "flush_vcd\nclose_vcd" }
