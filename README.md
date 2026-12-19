@@ -2,22 +2,21 @@
 
 This project implements a **FIR (Finite Impulse Response) low-pass filter** using a parametrized design in both **Python** and **Verilog**. The filter is designed to provide an efficient solution for digital signal processing applications. The code is designed to be easily adjustable for different cutoff frequencies, filter sizes, and resolutions.
 
-## Python Script
+## Features:
 
-The FIR filter coefficients are calculated using the sinc function, with a Hamming window applied to reduce the ripple in the frequency response. The project generates both decimal and hexadecimal coefficients for use in hardware, such as in Verilog descriptions.
-
-### Features:
 - **FIR Coefficient Generation**: Coefficients are calculated for a low-pass FIR filter.
 - **Hamming Window**: Frequency response improvement by applying a Hamming window.
 - **Hardware Scaling**: Coefficients are scaled to an appropriate range for 16-bit representations.
 - **Visualization**: Graphing of the filter coefficients and frequency response (magnitude in dB and phase).
 - **File Generation**: Scaled coefficients are saved in hexadecimal format for use in Verilog.
 
+## Python Script
+
+The FIR filter coefficients are calculated using the sinc function, with a Hamming window applied to reduce the ripple in the frequency response. The project generates both decimal and hexadecimal coefficients for use in hardware, such as in Verilog descriptions.
+
 ## Verilog Code
 
 The Verilog implementation of the FIR filter is parameterized and allows customization for the number of coefficients and the bit-width of the input and output data.
-
-### Verilog Module Overview
 
 The `fir_param` module implements a parameterized FIR filter with the following key features:
 
