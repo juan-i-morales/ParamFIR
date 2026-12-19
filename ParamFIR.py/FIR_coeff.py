@@ -1,224 +1,367 @@
-"""Parameterized FIR Filter using Python and Verilog"""
+#!/usr/bin/env python3
+"""
+Parameterized FIR low-pass filter: coefficient generator and test-vector tool.
 
-# %%Bloque 1 Genera el filtro
-# ===============================
+Author: Juan Ignacio Morales
+Year:   2026
 
-# Importa librerías
+Generates (or loads) the coefficients of a linear-phase FIR low-pass filter,
+quantizes them to signed fixed point (two's complement) and writes the files
+read by the Verilog design and its testbench:
+
+    ParamFIR.srcs/data_1/M<taps>_coefficients.dat   one hex word per line
+    ParamFIR.srcs/sim_1/data/input_signal.dat       two-tone test signal
+
+Two coefficient sources are supported:
+
+* Window method (default): windowed-sinc design with a Hamming window,
+  normalized to unity DC gain.
+* External file (--coeff-file): floating-point coefficients, one per line,
+  for example exported from MATLAB.
+
+Examples
+--------
+    # 14-tap filter with a cutoff of f_clk/25 (defaults)
+    python fir_coeff.py
+
+    # 31-tap, 12-bit filter with a 1 MHz cutoff, no plots
+    python fir_coeff.py --taps 31 --nbits 12 --f-cut 1e6 --plots none
+
+    # Quantize coefficients exported from MATLAB
+    python fir_coeff.py --coeff-file Matlab_coeff.txt --f2 10e6
+
+    # Save the figures as PNG files instead of opening windows
+    python fir_coeff.py --plots save --fig-dir figures
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
 import numpy as np
-import matplotlib.pyplot as plt
 
-# Parámetros
-f_clk = 50e6        # Frecuencia de reloj en Hz
-f_c = f_clk / 25    # Frecuencia de corte
-N = 14              # Número de coeficientes (taps)
+# The script lives in <project>/ParamFIR.py/, so the project root is one level up.
+DEFAULT_PROJECT_ROOT = Path(__file__).resolve().parent.parent
+COEFF_DIR = Path("ParamFIR.srcs") / "data_1"
+SIGNAL_DIR = Path("ParamFIR.srcs") / "sim_1" / "data"
 
-# ===============================
-# Generación del filtro FIR
-# ===============================
-# Genera el vector de muestras (n)
-n = np.arange(N)
-
-# Calcula los coeficientes del filtro FIR usando la fórmula de sinc
-h = np.sinc(2 * f_c * (n - (N-1)/2) / f_clk)
-
-# Genera la ventana de Hamming para reducir el rizado
-w = 0.54 - 0.46 * np.cos(2 * np.pi * n / (N-1))
-
-# Aplica la ventana al filtro sinc
-h = h * w
-
-# Normaliza los coeficientes para evitar distorsiones en la amplitud asegurando que la suma de los coeficientes sea 1
-h = h / np.sum(h)
-
-# ========================
-# Escalado para hardware
-# ========================
-# Escalado por 2^15 (para 16 bits)
-scale_factor = 2**15
-# Redondeo y conversión a enteros
-h_scaled = np.round(h * scale_factor).astype(int)
-
-# ========================
-# Muestra los resultados
-# ========================
-print("Coeficientes del filtro FIR (pasabajo):")
-print(h)
-
-print("\nCoeficientes escalados (multiplicados por 2^15):")
-print(h_scaled)
-
-# Mostrar los coeficientes en formato hexadecimal para Verilog
-print("\nCoeficientes en formato hexadecimal para Verilog:")
-for coeff in h_scaled:
-    print(f"16'h{coeff:04X};")  # Formato hexadecimal de 4 dígitos
-
-# ========================
-# Respuesta en frecuencia
-# ========================
-# Calcula la respuesta en frecuencia usando la FFT
-H_freq = np.fft.fft(h, 4096)  # 1024 puntos para mayor resolución
-f = np.fft.fftfreq(4096, 1/f_clk)  # Frecuencias asociadas a los puntos FFT
-
-# Magnitud y fase de la respuesta en frecuencia
-H_mag = np.abs(H_freq)  # Magnitud
-H_phase = np.angle(H_freq)  # Fase
-H_mag_dB = 20 * np.log10(H_mag + 1e-20) 
-
-# Grafica la magnitud de la respuesta en frecuencia en dB
-plt.figure(figsize=(10, 6))
-
-# Magnitud en dB
-plt.subplot(2, 1, 1)
-plt.plot(f[:2048], H_mag_dB[:2048])  # Solo se grafican las frecuencias positivas
-plt.title("Respuesta en Frecuencia - Magnitud en dB")
-plt.xlabel("Frecuencia (Hz)")
-plt.ylabel("Magnitud (dB)")
-plt.grid(True)
-
-# Fase de la respuesta en frecuencia
-plt.subplot(2, 1, 2)
-plt.plot(f[:512], np.degrees(H_phase[:512]))  # Convertir fase a grados
-plt.title("Respuesta en Frecuencia - Fase")
-plt.xlabel("Frecuencia (Hz)")
-plt.ylabel("Fase (grados)")
-plt.grid(True)
-
-# Gráficas
-plt.tight_layout()
-plt.show()
-
-# ========================
-# Graficar los coeficientes
-# ========================
-plt.figure(figsize=(8, 5))
-plt.stem(n, h_scaled, basefmt=" ")
-plt.title("Coeficientes del Filtro FIR Pasabajo Escalados", fontsize=14)
-plt.xlabel("n (Índice de Coeficiente)", fontsize=12)
-plt.ylabel("Valor de h[n] Escalado", fontsize=12)
-plt.grid(True)
-plt.xticks(n)  # Asegurar que los índices del coeficiente sean claramente visibles
-plt.tight_layout()  # Ajustar el diseño para evitar recortes
-plt.show()
-
-# %% Bloque 2 Guardar en un archivo
-file_name = f"..\\ParamFIR.srcs\\data_1\\M{len(h_scaled)}_coefficients.dat"
-
-# ======================================================================
-# Escribe los coeficientes en el archivo
-# ======================================================================
-
-with open(file_name, "w", encoding="utf-8") as file:
-    for coeff in h_scaled:
-        # Convertir a complemento a dos (para 16 bits)
-        if coeff < 0:
-            coeff = (1 << 16) + coeff
-        # Escribir en hexadecimal con salto de línea
-        file.write(f"{coeff:04X}\n") 
-
-# Mensaje de confirmación mejorado
-print(f"✅ Coeficientes guardados en '{file_name}'")
-print(f"📂 Ubicación: {file_name}")
-print(f"🔢 Total de coeficientes: {len(h_scaled)}")
+# Number of samples used for the spectral analysis of the test signal.
+N_ANALYSIS = 2**14
 
 
-# %% Bloque 3 Verificación del filtro
-
-# ======================================================================
-# Genera una señal temporal (suma de señales de diferentes frecuencias)
-# ======================================================================
-
-# Vector de tiempo, 1 ms con frecuencia de muestreo f_clk
-f_clk = 50e6        # Frecuencia de reloj
-t = np.linspace(0, 0.01, int(0.01 * f_clk), endpoint=False)  
-
-# Señal mixta con dos frecuencias
-f1 = 2e5
-f2 = 8e6
-signal = 0.5 * np.sin(2 * np.pi * f1 * t) + 0.35 * np.sin(2 * np.pi * f2 * t)
-
-# Filtrar la señal usando el filtro FIR
-filtered_signal = np.convolve(signal, h, mode='same')
-
-# Graficar la señal original y la filtrada en el dominio del tiempo
-plt.figure(figsize=(10, 6))
-
-# Señal original
-muestras = 1000
-plt.subplot(2, 2, 1)
-plt.plot(t[:muestras], signal[:muestras])  # Se muestra una porción para mejor visualización
-plt.title("Señal original en el dominio del tiempo")
-plt.xlabel("Tiempo (s)")
-plt.ylabel("Amplitud")
-plt.grid(True)
-
-# Señal filtrada
-plt.subplot(2, 2, 2)
-plt.plot(t[:muestras], filtered_signal[:muestras])
-plt.title("Señal filtrada en el dominio del tiempo")
-plt.xlabel("Tiempo (s)")
-plt.ylabel("Amplitud")
-plt.grid(True)
-
-# Transformada de Fourier (FFT)
-n_fft = 2**14  # Tamaño de la FFT
-f_signal = np.fft.fft(signal, n_fft)
-f_filtered_signal = np.fft.fft(filtered_signal, n_fft)
-
-# Normalización y espectro unilateral
-f_signal_mag = np.abs(f_signal[:n_fft//2]) / (n_fft//2)
-f_filtered_signal_mag = np.abs(f_filtered_signal[:n_fft//2]) / (n_fft//2)
-
-# Eje de frecuencias
-f_axis = np.fft.fftfreq(n_fft, 1/f_clk)[:n_fft//2]  # Solo parte positiva
-
-# Gráfico en el dominio de la frecuencia
-plt.subplot(2, 2, 3)
-plt.plot(f_axis, 20 * np.log10(f_signal_mag), label="Señal original")
-plt.title("Espectro de la señal original")
-plt.xlabel("Frecuencia (Hz)")
-plt.ylabel("Magnitud (dB)")
-plt.grid(True)
-plt.ylim(-100, 0)
-
-plt.subplot(2, 2, 4)
-plt.plot(f_axis, 20 * np.log10(f_filtered_signal_mag), label="Señal filtrada")
-plt.title("Espectro de la señal filtrada")
-plt.xlabel("Frecuencia (Hz)")
-plt.ylabel("Magnitud (dB)")
-plt.grid(True)
-plt.ylim(-100, 0)
-
-plt.tight_layout()
-plt.show()
-
-# %% Bloque 4 Guarda para usar como señal en el testbench
-
-# ======================================================================
-# Escribe los datos a un archivo
-# ======================================================================
-
-# Acoto la señal
-signal_limited = signal[:muestras]
-
-# Escalado por 2^15 (para 16 bits)
-scale_factor = 2**15
-# Redondeo y conversión a enteros
-sig_scaled = np.round(signal_limited * scale_factor).astype(int)
-
-sig_name = "..\\ParamFIR.srcs\\sim_1\\data\\input_signal.dat"
-
-with open(sig_name, "w", encoding="utf-8") as file:
-    for data in sig_scaled:
-        # Convertir a complemento a dos (para 16 bits)
-        if data < 0:
-            data = (1 << 16) + data
-        # Escribir en hexadecimal con salto de línea
-        file.write(f"{data:04X}\n")
-
-# Mensaje de confirmación mejorado
-print(f"✅ Señal de entrada guardada en '{sig_name}'")
-print(f"📂 Ubicación: {sig_name}")
-print(f"🔢 Total de muestras: {len(sig_scaled)}")
+# --------------------------------------------------------------------------
+# Filter design and quantization
+# --------------------------------------------------------------------------
+def design_lowpass(n_taps: int, f_cut: float, f_clk: float) -> np.ndarray:
+    """Windowed-sinc low-pass design (Hamming window), unity DC gain."""
+    n = np.arange(n_taps)
+    h = np.sinc(2.0 * f_cut / f_clk * (n - (n_taps - 1) / 2.0))
+    h *= np.hamming(n_taps)
+    return h / h.sum()
 
 
-# %%
+def load_coefficients(path: Path) -> np.ndarray:
+    """Read floating-point coefficients, one per line."""
+    h = np.loadtxt(path, dtype=float, ndmin=1)
+    if h.size < 3:
+        raise ValueError(f"{path}: at least 3 coefficients are required")
+    return h
+
+
+def quantize(h: np.ndarray, n_bits: int) -> tuple[np.ndarray, int, int]:
+    """Quantize to signed n_bits integers (Q1.n_bits-1).
+
+    Returns the integer codes, the scale factor and the number of coefficients
+    that had to be clipped to fit the representable range.
+    """
+    scale = 2 ** (n_bits - 1)
+    codes = np.round(h * scale).astype(np.int64)
+    lo, hi = -scale, scale - 1
+    n_clipped = int(np.count_nonzero((codes < lo) | (codes > hi)))
+    return np.clip(codes, lo, hi), scale, n_clipped
+
+
+# --------------------------------------------------------------------------
+# Two's complement and hex file helpers
+# --------------------------------------------------------------------------
+def hex_width(n_bits: int) -> int:
+    """Number of hex digits needed to represent n_bits."""
+    return (n_bits + 3) // 4
+
+
+def to_twos_complement(codes: np.ndarray, n_bits: int) -> np.ndarray:
+    """Map signed integers to their unsigned n_bits two's-complement words."""
+    return np.asarray(codes, dtype=np.int64) & ((1 << n_bits) - 1)
+
+
+def from_twos_complement(words: np.ndarray, n_bits: int) -> np.ndarray:
+    """Inverse of to_twos_complement."""
+    words = np.asarray(words, dtype=np.int64)
+    return np.where(words >= 1 << (n_bits - 1), words - (1 << n_bits), words)
+
+
+def verilog_literals(codes: np.ndarray, n_bits: int) -> list[str]:
+    """Verilog hex literals, e.g. 16'hFFEE."""
+    width = hex_width(n_bits)
+    return [f"{n_bits}'h{int(w):0{width}X}" for w in to_twos_complement(codes, n_bits)]
+
+
+def write_hex_file(path: Path, codes: np.ndarray, n_bits: int) -> None:
+    """Write one two's-complement hex word per line (readable by $readmemh)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    width = hex_width(n_bits)
+    with path.open("w", encoding="utf-8", newline="\n") as fh:
+        for word in to_twos_complement(codes, n_bits):
+            fh.write(f"{int(word):0{width}X}\n")
+
+
+def read_hex_file(path: Path, n_bits: int) -> np.ndarray:
+    """Read a file written by write_hex_file back into signed integers."""
+    words = [int(token, 16) for token in path.read_text(encoding="utf-8").split()]
+    return from_twos_complement(words, n_bits)
+
+
+# --------------------------------------------------------------------------
+# Analysis helpers
+# --------------------------------------------------------------------------
+def frequency_response(h: np.ndarray, f_clk: float, n_fft: int = 4096):
+    """One-sided complex frequency response and its frequency axis."""
+    H = np.fft.rfft(h, n_fft)
+    f = np.fft.rfftfreq(n_fft, d=1.0 / f_clk)
+    return f, H
+
+
+def magnitude_db(H: np.ndarray) -> np.ndarray:
+    return 20.0 * np.log10(np.maximum(np.abs(H), 1e-12))
+
+
+def make_test_signal(f_clk: float, f1: float, f2: float, n_samples: int):
+    """Two-tone signal: 0.5 sin(2 pi f1 t) + 0.35 sin(2 pi f2 t)."""
+    t = np.arange(n_samples) / f_clk
+    x = 0.5 * np.sin(2 * np.pi * f1 * t) + 0.35 * np.sin(2 * np.pi * f2 * t)
+    return t, x
+
+
+def amplitude_spectrum_db(x: np.ndarray, f_clk: float, n_fft: int = N_ANALYSIS):
+    """One-sided amplitude spectrum in dB (Hann window, amplitude-corrected)."""
+    x = x[:n_fft]
+    w = np.hanning(len(x))
+    X = np.fft.rfft(x * w, n_fft)
+    amplitude = 2.0 * np.abs(X) / w.sum()
+    f = np.fft.rfftfreq(n_fft, d=1.0 / f_clk)
+    return f, 20.0 * np.log10(np.maximum(amplitude, 1e-12))
+
+
+# --------------------------------------------------------------------------
+# Plots (matplotlib is imported lazily so --plots none has no dependency on it)
+# --------------------------------------------------------------------------
+def load_pyplot(save_only: bool):
+    import matplotlib
+
+    if save_only:
+        matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    return plt
+
+
+def plot_filter(plt, h, codes, scale, f_clk, n_bits):
+    """Magnitude/phase response (float vs. quantized) and quantized taps."""
+    f, H_float = frequency_response(h, f_clk)
+    _, H_quant = frequency_response(codes / scale, f_clk)
+    f_mhz = f / 1e6
+
+    fig = plt.figure(figsize=(10, 7))
+
+    ax = fig.add_subplot(2, 1, 1)
+    ax.plot(f_mhz, magnitude_db(H_float), label="Floating point")
+    ax.plot(f_mhz, magnitude_db(H_quant), "--", label=f"Quantized ({n_bits} bits)")
+    ax.set_title("Frequency response: magnitude")
+    ax.set_xlabel("Frequency (MHz)")
+    ax.set_ylabel("Magnitude (dB)")
+    ax.set_ylim(-120, 5)
+    ax.grid(True)
+    ax.legend()
+
+    ax = fig.add_subplot(2, 2, 3)
+    low = f <= f_clk / 8
+    ax.plot(f_mhz[low], np.degrees(np.angle(H_float[low])))
+    ax.set_title("Frequency response: phase")
+    ax.set_xlabel("Frequency (MHz)")
+    ax.set_ylabel("Phase (degrees)")
+    ax.grid(True)
+
+    ax = fig.add_subplot(2, 2, 4)
+    ax.stem(np.arange(len(codes)), codes, basefmt=" ")
+    ax.set_title("Quantized coefficients")
+    ax.set_xlabel("Tap index n")
+    ax.set_ylabel("h[n] (integer code)")
+    ax.grid(True)
+
+    fig.tight_layout()
+    return fig
+
+
+def plot_verification(plt, t, x, y, f_clk, n_vector):
+    """Time-domain and spectral view of the reference filtering."""
+    f, X_db = amplitude_spectrum_db(x, f_clk)
+    _, Y_db = amplitude_spectrum_db(y, f_clk)
+    t_us = t[:n_vector] * 1e6
+    f_mhz = f / 1e6
+
+    fig, axes = plt.subplots(2, 2, figsize=(10, 6))
+
+    axes[0, 0].plot(t_us, x[:n_vector])
+    axes[0, 0].set_title("Input signal")
+    axes[0, 1].plot(t_us, y[:n_vector])
+    axes[0, 1].set_title("Filtered signal (floating-point reference)")
+    for ax in axes[0]:
+        ax.set_xlabel("Time (µs)")
+        ax.set_ylabel("Amplitude")
+        ax.grid(True)
+
+    axes[1, 0].plot(f_mhz, X_db)
+    axes[1, 0].set_title("Input spectrum")
+    axes[1, 1].plot(f_mhz, Y_db)
+    axes[1, 1].set_title("Filtered spectrum")
+    for ax in axes[1]:
+        ax.set_xlabel("Frequency (MHz)")
+        ax.set_ylabel("Amplitude (dB)")
+        ax.set_ylim(-100, 0)
+        ax.grid(True)
+
+    fig.tight_layout()
+    return fig
+
+
+# --------------------------------------------------------------------------
+# Command line
+# --------------------------------------------------------------------------
+def parse_args(argv=None) -> argparse.Namespace:
+    p = argparse.ArgumentParser(
+        description="Generate quantized FIR coefficients and testbench input for ParamFIR.",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    src = p.add_argument_group("filter")
+    src.add_argument("--coeff-file", type=Path,
+                     help="load floating-point coefficients from this file "
+                          "instead of designing the filter")
+    src.add_argument("--taps", type=int, default=14,
+                     help="number of taps (design mode only)")
+    src.add_argument("--f-cut", type=float, default=None,
+                     help="cutoff frequency in Hz (design mode only; default: f_clk/25)")
+    src.add_argument("--f-clk", type=float, default=50e6,
+                     help="clock / sampling frequency in Hz")
+    src.add_argument("--nbits", type=int, default=16,
+                     help="word length of coefficients and samples (signed)")
+
+    tb = p.add_argument_group("test signal")
+    tb.add_argument("--f1", type=float, default=2e5, help="first tone, Hz")
+    tb.add_argument("--f2", type=float, default=8e6, help="second tone, Hz")
+    tb.add_argument("--vector-length", type=int, default=1000,
+                    help="number of samples written to the testbench input file")
+
+    out = p.add_argument_group("output")
+    out.add_argument("--project-root", type=Path, default=DEFAULT_PROJECT_ROOT,
+                     help="Vivado project root containing ParamFIR.srcs")
+    out.add_argument("--no-write", action="store_true",
+                     help="do not write any .dat file")
+    out.add_argument("--plots", choices=("show", "save", "none"), default="show",
+                     help="open plot windows, save them as PNG, or skip plotting")
+    out.add_argument("--fig-dir", type=Path, default=Path("figures"),
+                     help="directory for PNG files when --plots save")
+    return p.parse_args(argv)
+
+
+def validate(args: argparse.Namespace) -> None:
+    nyquist = args.f_clk / 2
+    if not 2 <= args.nbits <= 32:
+        raise ValueError("--nbits must be between 2 and 32")
+    if args.coeff_file is None and args.taps < 3:
+        raise ValueError("--taps must be at least 3")
+    if args.f_cut is not None and not 0 < args.f_cut < nyquist:
+        raise ValueError(f"--f-cut must be between 0 and f_clk/2 ({nyquist:g} Hz)")
+    for name in ("f1", "f2"):
+        if not 0 < getattr(args, name) < nyquist:
+            raise ValueError(f"--{name} must be between 0 and f_clk/2 ({nyquist:g} Hz)")
+    if args.vector_length < 1:
+        raise ValueError("--vector-length must be positive")
+
+
+def main(argv=None) -> int:
+    args = parse_args(argv)
+    try:
+        validate(args)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+    # ---- Coefficients -----------------------------------------------------
+    if args.coeff_file is not None:
+        if args.f_cut is not None:
+            print("note: --f-cut is ignored when --coeff-file is given")
+        h = load_coefficients(args.coeff_file)
+        origin = f"loaded from {args.coeff_file}"
+    else:
+        f_cut = args.f_cut if args.f_cut is not None else args.f_clk / 25
+        h = design_lowpass(args.taps, f_cut, args.f_clk)
+        origin = f"Hamming-windowed sinc, cutoff {f_cut / 1e6:g} MHz"
+
+    codes, scale, n_clipped = quantize(h, args.nbits)
+    error_lsb = np.abs(codes - h * scale).max()
+
+    print(f"Coefficients : {len(h)} taps ({origin})")
+    print(f"Word length  : {args.nbits} bits, Q1.{args.nbits - 1}, f_clk = {args.f_clk / 1e6:g} MHz")
+    print(f"DC gain      : {h.sum():.6f} (float), {codes.sum() / scale:.6f} (quantized)")
+    print(f"Max rounding error: {error_lsb:.3f} LSB")
+    if n_clipped:
+        print(f"warning: {n_clipped} coefficient(s) were clipped to the {args.nbits}-bit range")
+    print("\nVerilog literals:")
+    for literal in verilog_literals(codes, args.nbits):
+        print(f"  {literal};")
+
+    # ---- Test signal and floating-point reference -------------------------
+    n_signal = max(N_ANALYSIS, args.vector_length)
+    t, x = make_test_signal(args.f_clk, args.f1, args.f2, n_signal)
+    y = np.convolve(x, h, mode="same")  # centered: delay-compensated reference
+    x_codes, _, _ = quantize(x[: args.vector_length], args.nbits)
+
+    # ---- Output files -----------------------------------------------------
+    if not args.no_write:
+        coeff_path = args.project_root / COEFF_DIR / f"M{len(codes)}_coefficients.dat"
+        signal_path = args.project_root / SIGNAL_DIR / "input_signal.dat"
+        write_hex_file(coeff_path, codes, args.nbits)
+        write_hex_file(signal_path, x_codes, args.nbits)
+
+        # Read the files back to make sure the stored words decode to the same values.
+        if not np.array_equal(read_hex_file(coeff_path, args.nbits), codes):
+            raise RuntimeError(f"round-trip check failed for {coeff_path}")
+        if not np.array_equal(read_hex_file(signal_path, args.nbits), x_codes):
+            raise RuntimeError(f"round-trip check failed for {signal_path}")
+
+        print(f"\nCoefficients written to {coeff_path} ({len(codes)} words)")
+        print(f"Test signal written to  {signal_path} ({len(x_codes)} samples)")
+
+    # ---- Plots ------------------------------------------------------------
+    if args.plots != "none":
+        plt = load_pyplot(save_only=args.plots == "save")
+        figures = {
+            "filter_response": plot_filter(plt, h, codes, scale, args.f_clk, args.nbits),
+            "verification": plot_verification(plt, t, x, y, args.f_clk, args.vector_length),
+        }
+        if args.plots == "save":
+            args.fig_dir.mkdir(parents=True, exist_ok=True)
+            for name, fig in figures.items():
+                target = args.fig_dir / f"{name}.png"
+                fig.savefig(target, dpi=150)
+                print(f"Figure saved to {target}")
+        else:
+            plt.show()
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
