@@ -6,4 +6,7 @@
 *.jou
 *.log
 *.str
-sim_runs/**/*
+sim_runs/
+out/
+__pycache__/
+.Xil/

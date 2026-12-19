@@ -7,10 +7,17 @@ Year:   2026
 
 Generates (or loads) the coefficients of a linear-phase FIR low-pass filter,
 quantizes them to signed fixed point (two's complement) and writes the files
-read by the Verilog design and its testbench:
+read by the Verilog design and its testbench. By default both files go to
+./out/ (relative to the current directory):
 
-    ParamFIR.srcs/data_1/M<taps>_coefficients.dat   one hex word per line
-    ParamFIR.srcs/sim_1/data/input_signal.dat       two-tone test signal
+    out/M<taps>_coefficients.dat    one hex word per line
+    out/input_signal.dat            two-tone test signal
+
+With --project-root <dir> the files are written to the layout used by
+run_fir.tcl instead:
+
+    <dir>/ParamFIR.srcs/data_1/M<taps>_coefficients.dat
+    <dir>/ParamFIR.srcs/sim_1/data/input_signal.dat
 
 Two coefficient sources are supported:
 
@@ -28,10 +35,10 @@ Examples
     python fir_coeff.py --taps 31 --nbits 12 --f-cut 1e6 --plots none
 
     # Quantize coefficients exported from MATLAB
-    python fir_coeff.py --coeff-file Matlab_coeff.txt --f2 10e6
+    python fir_coeff.py --coeff-file data/Matlab_coeff.txt --f2 10e6
 
-    # Save the figures as PNG files instead of opening windows
-    python fir_coeff.py --plots save --fig-dir figures
+    # Save the figures as PNG files (out/figures) instead of opening windows
+    python fir_coeff.py --plots save
 """
 
 from __future__ import annotations
@@ -42,8 +49,10 @@ from pathlib import Path
 
 import numpy as np
 
-# The script lives in <project>/ParamFIR.py/, so the project root is one level up.
-DEFAULT_PROJECT_ROOT = Path(__file__).resolve().parent.parent
+# Default output directory (relative to the current working directory).
+DEFAULT_OUT_DIR = Path("out")
+
+# Layout used when --project-root is given (consumed by run_fir.tcl).
 COEFF_DIR = Path("ParamFIR.srcs") / "data_1"
 SIGNAL_DIR = Path("ParamFIR.srcs") / "sim_1" / "data"
 
@@ -267,13 +276,16 @@ def parse_args(argv=None) -> argparse.Namespace:
                     help="number of samples written to the testbench input file")
 
     out = p.add_argument_group("output")
-    out.add_argument("--project-root", type=Path, default=DEFAULT_PROJECT_ROOT,
-                     help="Vivado project root containing ParamFIR.srcs")
+    out.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR,
+                     help="directory for the .dat files (flat layout)")
+    out.add_argument("--project-root", type=Path, default=None,
+                     help="write the .dat files under <root>/ParamFIR.srcs/... "
+                          "(layout used by run_fir.tcl); overrides --out-dir")
     out.add_argument("--no-write", action="store_true",
                      help="do not write any .dat file")
     out.add_argument("--plots", choices=("show", "save", "none"), default="show",
                      help="open plot windows, save them as PNG, or skip plotting")
-    out.add_argument("--fig-dir", type=Path, default=Path("figures"),
+    out.add_argument("--fig-dir", type=Path, default=DEFAULT_OUT_DIR / "figures",
                      help="directory for PNG files when --plots save")
     return p.parse_args(argv)
 
@@ -337,8 +349,13 @@ def main(argv=None) -> int:
 
     # ---- Output files -----------------------------------------------------
     if not args.no_write:
-        coeff_path = args.project_root / COEFF_DIR / f"M{len(codes)}_coefficients.dat"
-        signal_path = args.project_root / SIGNAL_DIR / "input_signal.dat"
+        if args.project_root is not None:
+            coeff_dir = args.project_root / COEFF_DIR
+            signal_dir = args.project_root / SIGNAL_DIR
+        else:
+            coeff_dir = signal_dir = args.out_dir
+        coeff_path = coeff_dir / f"M{len(codes)}_coefficients.dat"
+        signal_path = signal_dir / "input_signal.dat"
         write_hex_file(coeff_path, codes, args.nbits)
         write_hex_file(signal_path, x_codes, args.data_bits)
 
