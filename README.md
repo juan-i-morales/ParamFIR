@@ -1,6 +1,6 @@
 # Parameterized FIR Filter using Python and Verilog
 
-Parameterized low-pass FIR filter: a Python tool designs and quantizes the coefficients, and a Verilog implementation reads them at elaboration time. Verified by HDL simulation.
+Parameterized low-pass FIR filter: a Python tool designs and quantizes the coefficients, and the Verilog modules read them at elaboration time. A Tcl script runs the whole flow from the console (coefficients, simulation, bit-exact check), with no Vivado project.
 
 ## Features
 
@@ -8,36 +8,97 @@ Parameterized low-pass FIR filter: a Python tool designs and quantizes the coeff
 - **Fixed-point quantization**: signed two's complement, Q1.(n-1), with configurable word length and clipping warnings.
 - **Verilog modules**: `fir_param` (direct form, N taps) and `firx2_param` (x2 interpolator), with independent data and coefficient widths.
 - **Safe arithmetic**: full-precision accumulator (no overflow), rounding and saturation at the output.
-- **Verification**: frequency response of the floating-point vs. quantized filter, two-tone test vector for the testbenches.
+- **Automated verification**: the RTL output is compared bit by bit with a fixed-point Python model (PASS/FAIL).
 
 ## Repository structure
 
 | Path | Content |
 | --- | --- |
-| `ParamFIR.py/fir_coeff.py` | Coefficient generator, quantizer and test-vector tool |
-| `ParamFIR.srcs/` | Verilog sources, testbenches, coefficient and test-signal `.dat` files |
-| `ParamFIR.xpr` | Vivado project |
+| `rtl/` | `fir_param.v`, `firx2_param.v`, `fir.v` |
+| `tb/` | Testbenches |
+| `scripts/` | `run_fir.tcl` (flow), `fir_coeff.py` (coefficients and test vector), `check_sim.py` (bit-exact check) |
+| `docs/` | Module documentation and example figures |
+| `data/` | `Matlab_coeff.txt`, example of external coefficients |
+| `out/`, `sim_runs/` | Generated files (ignored by git) |
+
+## Requirements
+
+- Vivado (tested with 2021.2) with `xvlog`, `xelab` and `xsim` in the `PATH`. Icarus Verilog is also supported (`simulator=iverilog`).
+- Python 3 with the packages in `scripts/requirements.txt` (`numpy`; `matplotlib` for plots).
+
+```bash
+pip install -r scripts/requirements.txt
+```
+
+## Quick start: simulate and verify
+
+From the repository root:
+
+```
+vivado -mode batch -nojournal -nolog -source scripts\run_fir.tcl
+```
+
+Without arguments it runs the configurations listed in `SWEEP` inside the script and prints a PASS/FAIL summary. Each run is created in `sim_runs/<config>/` with its coefficients, `run.log`, `out.txt` and the result of the check.
+
+A single configuration is selected with `key=value` arguments. In `cmd`, quote each argument, since `=` is treated as a separator:
+
+```
+vivado -mode batch -nojournal -nolog -source scripts\run_fir.tcl -tclargs "dut=fir_param" "taps=31" "nbits=12"
+```
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `dut` | `fir_param` | `fir_param` or `firx2_param` |
+| `taps` | 14 | Number of taps |
+| `nbits` | 16 | Coefficient word length |
+| `data_bits` | `nbits` | Data word length |
+| `f_clk` | 50e6 | Clock frequency (Hz) |
+| `f_cut` | `f_clk/25` | Cutoff frequency (Hz) |
+| `f1`, `f2` | 2e5, 8e6 | Test tones (Hz) |
+| `ndata` | 1000 | Number of test samples |
+| `coeff_file` | none | Coefficients from a file, e.g. `data/Matlab_coeff.txt` |
+| `simulator` | `xsim` | `xsim` or `iverilog` |
+| `vcd`, `vcd_skip_us` | 0, 0 | Waveform dump (`waves.vcd`, xsim only) |
+| `plots` | `none` | Python plots (`none`, `save`, `show`) |
+| `python` | `python` | Python executable |
+| `sweep` | 0 | Run the `SWEEP` list, applying the other keys to each entry |
+
+The flow does not open or modify any Vivado project: it calls `xvlog`, `xelab` and `xsim` directly and copies the sources it simulates into the run directory.
 
 ## Python tool
 
+`fir_coeff.py` can also be used on its own. By default it writes to `out/`:
+
 ```bash
-cd ParamFIR.py
-pip install -r requirements.txt
-
 # 14-tap, 16-bit filter, cutoff f_clk/25 (defaults)
-python fir_coeff.py
+python scripts/fir_coeff.py
 
-# 31 taps, 12 bits, 1 MHz cutoff, no plots
-python fir_coeff.py --taps 31 --nbits 12 --f-cut 1e6 --plots none
+# 31 taps, 12-bit coefficients, 10-bit data, 1 MHz cutoff, no plots
+python scripts/fir_coeff.py --taps 31 --nbits 12 --data-bits 10 --f-cut 1e6 --plots none
 
-# Quantize coefficients exported from MATLAB and save figures as PNG
-python fir_coeff.py --coeff-file Matlab_coeff.txt --f2 10e6 --plots save --fig-dir figures
+# Quantize coefficients exported from MATLAB
+python scripts/fir_coeff.py --coeff-file data/Matlab_coeff.txt --f2 10e6
 
-# Dry run: do not overwrite any .dat file
-python fir_coeff.py --no-write
+# Save the figures as PNG files (out/figures)
+python scripts/fir_coeff.py --plots save
+
+# Dry run: do not write any .dat file
+python scripts/fir_coeff.py --no-write
 ```
 
-Run `python fir_coeff.py --help` for all options. The script writes `M<taps>_coefficients.dat` and `input_signal.dat` (one two's-complement hex word per line) and reads them back to check them.
+Run `python scripts/fir_coeff.py --help` for all options. The script writes `M<taps>_coefficients.dat` and `input_signal.dat` (one two's-complement hex word per line) and reads them back to check them.
+
+### Example output
+
+Default configuration (14 taps, 16 bits, `f_clk` = 50 MHz, cutoff `f_clk/25` = 2 MHz).
+
+Frequency response of the floating-point and quantized filters, phase, and quantized coefficients:
+
+![Filter response](docs/figures/filter_response.png)
+
+Two-tone test (0.2 MHz and 8 MHz) before and after the floating-point reference filter. The 8 MHz tone is attenuated by about 35 dB:
+
+![Verification](docs/figures/verification.png)
 
 ## Verilog modules
 
@@ -62,15 +123,22 @@ Same interface plus zero insertion: the output is a x2 interpolation of the inpu
 
 ### `fir`
 
-Minimal 4-tap example with fixed coefficients and unsigned data.
+Minimal 4-tap example with fixed coefficients and unsigned data. **Latency**: 1 clock cycle.
 
-## Simulation
+Detailed descriptions and diagrams are in `docs/`.
 
-1. Generate the `.dat` files with `fir_coeff.py`.
-2. Add the `.dat` files to the Vivado project as simulation/memory sources.
-3. Run `fir_param_tb` or `firx2_param_tb`. The testbenches read `input_signal.dat` and print input and output samples.
+## Verification status
 
-When comparing against the Python reference (`numpy.convolve(..., mode="same")`), align the latency described above.
+- Bit-exact against the fixed-point model in xsim (Vivado 2021.2) for the four configurations in `SWEEP`, including different data and coefficient widths and an 81-tap `firx2_param`.
+- The default test vector (amplitude 0.85) does not reach saturation. Saturation was checked separately with full-scale signals in Icarus Verilog.
+- The `firx2_param` testbench changes `data_in` every clock cycle, so only one of every two samples is used. The RTL matches the model, but this is not a true interpolation test.
+- No synthesis or timing results yet (e.g. 81 taps at 50 MHz).
+
+## Troubleshooting
+
+- `vivado` is not recognized: add the `bin` folder of your Vivado installation to the `PATH`.
+- Python fails with `SRE module mismatch`: Vivado's own Python is being picked up. Pass the full path of your interpreter with `"python=C:/path/to/python.exe"`.
+- `ModuleNotFoundError`: install the packages with `pip install -r scripts/requirements.txt`.
 
 ## License
 
