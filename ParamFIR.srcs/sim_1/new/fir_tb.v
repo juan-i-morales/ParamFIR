@@ -1,7 +1,7 @@
 //! @title Testbench FIR filter
-//! @author J. I. Morales (morales.juan.ignacio@gmail.com)
-//! @version 1.0
-//! @date 08/04/25
+//! @author Juan Ignacio Morales (morales.juan.ignacio@gmail.com)
+//! @version 2.0
+//! @date 2026-12-19
 //! @brief Testbench for the FIR filter with preloaded coefficients
 
 `timescale 1ns / 1ps
@@ -10,7 +10,7 @@ module fir_tb;
 
     // --------------------------------------------------------------- //
     //******************* Parameter Declarations **********************//
-    // --------------------------------------------------------------- //    
+    // --------------------------------------------------------------- //
     parameter   NBits           = 16;   //! Number of Bits
     parameter   CLK_PERIOD      = 10;   //! Clock period in ns
 
@@ -20,16 +20,15 @@ module fir_tb;
     reg                 rst;            //! Reset
     reg                 clk;            //! Clock
     reg [NBits-1:0]     data_in;        //! Input data
-    
+
     // --------------------------------------------------------------- //
     //*********************** Wire Declarations ***********************//
-    // --------------------------------------------------------------- // 
+    // --------------------------------------------------------------- //
     wire [NBits-1:0]    data_out;       //! Output data
-
 
     // --------------------------------------------------------------- //
     //*********************** DUT Instantiation ***********************//
-    // --------------------------------------------------------------- // 
+    // --------------------------------------------------------------- //
 
     //! DUT Instantiation
     fir #(
@@ -49,37 +48,40 @@ module fir_tb;
         // Initialize Inputs
         rst         = 1'b0;
         data_in     = {NBits{1'b0}};
-    
+
+        // All stimulus is applied half a period after a rising clock edge, so
+        // that it never changes at the same time as the DUT samples it.
+        #(CLK_PERIOD/2);
+
         // Apply reset
         #1000;
         rst         = 1'b1;
         #(10*CLK_PERIOD);
         rst         = 1'b0;
-        
-        // Introduce a sequence of unit pulses (pulse in data_in every 100 ns)
-        #CLK_PERIOD data_in = {{NBits-1{1'b0}}, 1'b1};  // Impulse
-        #CLK_PERIOD data_in = {NBits{1'b0}};            // 0
-        #CLK_PERIOD data_in = {NBits{1'b0}};            // 0
-        #CLK_PERIOD data_in = {NBits{1'b0}};            // 0
-        
-        #(10*CLK_PERIOD);
 
+        // Introduce a sequence of unit pulses (one impulse followed by zeros)
         #CLK_PERIOD data_in = {{NBits-1{1'b0}}, 1'b1};  // Impulse
         #CLK_PERIOD data_in = {NBits{1'b0}};            // 0
         #CLK_PERIOD data_in = {NBits{1'b0}};            // 0
         #CLK_PERIOD data_in = {NBits{1'b0}};            // 0
 
         #(10*CLK_PERIOD);
-        
+
+        // Full-scale impulse: the output must equal the (rounded) coefficients
+        #CLK_PERIOD data_in = {NBits{1'b1}};            // Impulse
+        #CLK_PERIOD data_in = {NBits{1'b0}};            // 0
+        #CLK_PERIOD data_in = {NBits{1'b0}};            // 0
+        #CLK_PERIOD data_in = {NBits{1'b0}};            // 0
+
         #(10*CLK_PERIOD);
         $finish;
     end
 
     //-------------------------- Generate Clock ------------------------------
-    initial 
+    initial
         clk = 1'b1;
 
-    always  
+    always
         #(CLK_PERIOD/2) clk = !clk;
 
     //-------------------------- Signal Monitor ------------------------------
