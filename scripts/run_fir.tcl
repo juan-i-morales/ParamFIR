@@ -8,27 +8,30 @@
 #   2. writes sim_cfg.vh so that the testbench uses exactly the same parameters,
 #   3. simulates the DUT (Vivado xsim, or Icarus Verilog for a quick check),
 #   4. runs check_sim.py to compare the simulated output with a bit-exact model.
-# Everything is generated inside sim_runs/<config>/, so the sources and the
-# .dat files of the Vivado project are never touched.
+# Everything is generated inside sim_runs/<config>/, so the sources are never
+# modified. No Vivado project is needed: xvlog/xelab/xsim are called directly.
 #
-# Layout assumed (the Verilog files are located by name under ParamFIR.srcs):
-#   <root>/ParamFIR.py/{fir_coeff.py, check_sim.py, run_fir.tcl}
-#   <root>/ParamFIR.srcs/**/{fir_param.v, firx2_param.v, *_tb.v}
+# Layout assumed (the Verilog files are located by name under <root>):
+#   <root>/scripts/{fir_coeff.py, check_sim.py, run_fir.tcl}
+#   <root>/rtl/{fir_param.v, firx2_param.v}
+#   <root>/tb/{fir_param_tb.v, firx2_param_tb.v}
 #
 # Usage
 # -----
 #   Sweep over the configurations listed in SWEEP below (no arguments, or sweep=1;
 #   any other key=value is then applied to every entry of the sweep):
-#       vivado -mode batch -source run_fir.tcl
-#       tclsh run_fir.tcl sweep=1 simulator=iverilog
+#       vivado -mode batch -nojournal -nolog -source scripts/run_fir.tcl
+#       tclsh scripts/run_fir.tcl sweep=1 simulator=iverilog
 #   Single configuration, overriding any key of DEFAULTS:
-#       vivado -mode batch -source run_fir.tcl -tclargs dut=firx2_param taps=81 f_cut=4e6
-#       tclsh run_fir.tcl dut=fir_param taps=31 nbits=12 simulator=iverilog
+#       vivado -mode batch -nojournal -nolog -source scripts/run_fir.tcl -tclargs dut=firx2_param taps=81 f_cut=4e6
+#       tclsh scripts/run_fir.tcl dut=fir_param taps=31 nbits=12 simulator=iverilog
 #   Waveform (xsim only), skipping the first 5 us:
-#       vivado -mode batch -source run_fir.tcl -tclargs vcd=1 vcd_skip_us=5
+#       vivado -mode batch -nojournal -nolog -source scripts/run_fir.tcl -tclargs vcd=1 vcd_skip_us=5
+#   In Windows cmd, quote each key=value argument ("taps=14"): '=' is a separator
+#   for .bat files and the argument would be split.
 #
-# The xsim commands (xvlog/xelab/xsim) are UNVERIFIED: adjust them to your
-# Vivado version. The Icarus path and the Python steps have been tested.
+# Tested: xsim (Vivado 2021.2, Windows) and Icarus Verilog. The VCD dump
+# (vcd=1) and the signal names in log_vcd are not verified.
 
 # --------------------------------------------------------------------------
 # Configuration
@@ -48,7 +51,7 @@ array set DEFAULTS {
     vcd         0
     vcd_skip_us 0
     plots       none
-    python      {C:/Users/juani/AppData/Local/Programs/Python/Python313/python.exe}
+    python      {}
     exit        1
 }
 # nbits      : coefficient word length (CoeffBits); also DataBits unless data_bits is set
@@ -72,6 +75,7 @@ set SWEEP {
 set here [file dirname [file normalize [info script]]]
 set root [file dirname $here]
 
+# Vivado sets its own Python variables; they break an external interpreter.
 unset -nocomplain env(PYTHONHOME) env(PYTHONPATH)
 
 proc fail {msg} { error "run_fir: $msg" }
