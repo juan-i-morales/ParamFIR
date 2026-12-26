@@ -54,7 +54,7 @@ vivado -mode batch -nojournal -nolog -source scripts\run_fir.tcl -tclargs "dut=f
 | `nbits` | 16 | Coefficient word length |
 | `data_bits` | `nbits` | Data word length |
 | `f_clk` | 50e6 | Clock frequency (Hz) |
-| `f_cut` | `f_clk/25` | Cutoff frequency (Hz) |
+| `f_cut` | `f_clk/25` (`firx2_param`: `f_clk/4`) | Cutoff frequency (Hz) |
 | `f1`, `f2` | 2e5, 8e6 | Test tones (Hz) |
 | `ndata` | 1000 | Number of test samples |
 | `coeff_file` | none | Coefficients from a file, e.g. `data/Matlab_coeff.txt` |
@@ -105,8 +105,19 @@ Two-tone test (0.2 MHz and 8 MHz) before and after the floating-point reference 
 
 The scripts in `matlab/` read the VCD dump of the RTL simulation, compare `data_out` with a bit-exact model and analyze the signal in time and frequency. The test signal has two tones: 0.2 MHz (wanted) and 8 MHz (to be removed).
 
-1. Run a simulation with the waveform dump (xsim): `vivado -mode batch -nojournal -nolog -source scripts\run_fir.tcl -tclargs "vcd=1"`
-2. In MATLAB, set `run_name` in `matlab/run_fir_analysis.m` and run it. The figures are saved in the run folder.
+1. Run the simulations with the waveform dump (xsim):
+
+   ```
+   vivado -mode batch -nojournal -nolog -source scripts\run_fir.tcl -tclargs "sweep=1" "vcd=1"
+   ```
+
+2. Analyze both modules from the repository root, without opening the MATLAB desktop (R2019a or later, with `matlab` in the `PATH`):
+
+   ```
+   matlab -batch "addpath matlab; analyze_fir_vcd('sim_runs/fir_param_t14_c16_d16'); analyze_fir_vcd('sim_runs/firx2_param_t81_c16_d16');"
+   ```
+
+   The figures are saved in each run folder. To analyze a single run interactively, set `run_name` in `matlab/run_fir_analysis.m` and run it.
 
 The figures below were generated with MATLAB from the xsim VCD dump.
 
@@ -123,20 +134,24 @@ The figures below were generated with MATLAB from the xsim VCD dump.
 
 0 of 1054 samples differ from the model. The measured latency is 2 cycles.
 
-### `firx2_param`: x2 interpolation (81 taps, 16 bits)
+### `firx2_param`: x2 interpolation (81 taps, 16 bits, 25 to 50 MS/s)
+
+The input tones are sampled at 25 MS/s and each sample is held for two clock cycles. The cutoff is 12.5 MHz (`f_clk/4`), so both tones are kept and their images at 25 MHz - f are removed.
 
 ![Time domain](docs/figures/matlab_firx2_param_time.png)
 
 ![Frequency domain](docs/figures/matlab_firx2_param_frequency.png)
 
-| Tone (MHz) | Input (dBFS) | Output (dBFS) | Gain (dB) |
+| Component | Frequency (MHz) | Level vs. input tone (dB) | Quantized filter (dB) |
 |---|---|---|---|
-| 0.2 | -6.04 | -6.03 | 0.02 |
-| 8 | -9.15 | -95.84 | -86.69 |
+| tone | 0.2 | 0.00 | 0.00 |
+| tone | 8 | 0.01 | 0.01 |
+| image of 0.2 MHz | 24.8 | -68.29 | -68.27 |
+| image of 8 MHz | 17 | -61.35 | -61.38 |
 
 0 of 1187 samples differ from the model. The measured latency is 3 cycles.
 
-How to read these plots: the module keeps one of every two input samples, so its effective input rate is 25 MS/s (the input spectrum shown is that of `data_in` at 50 MS/s). Zero insertion creates images at 25 MHz - f. They appear attenuated in the output spectrum at 17 MHz and 24.8 MHz. The peaks at those frequencies in the output / input ratio are not gain: the input has almost no energy there.
+Signals close to 12.5 MHz fall in the transition band: they are attenuated and their images are only partly removed.
 
 ## Verilog modules
 
@@ -169,7 +184,7 @@ Detailed descriptions and diagrams are in `docs/`.
 
 - Bit-exact against the fixed-point model in xsim (Vivado 2021.2) for the four configurations in `SWEEP`, including different data and coefficient widths and an 81-tap `firx2_param`.
 - The default test vector (amplitude 0.85) does not reach saturation. Saturation was checked separately with full-scale signals in Icarus Verilog.
-- The `firx2_param` testbench changes `data_in` every clock cycle, so only one of every two samples is used. The RTL matches the model, but this is not a true interpolation test.
+- For `firx2_param`, the test vector holds each sample for two clock cycles (`fir_coeff.py --hold 2`), as a 25 MS/s source would.
 - No synthesis or timing results yet (e.g. 81 taps at 50 MHz).
 
 ## Troubleshooting
