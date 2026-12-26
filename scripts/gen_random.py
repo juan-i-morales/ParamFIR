@@ -7,21 +7,26 @@ from scipy.signal import csd, welch
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import argparse
 
 from fir_coeff import read_hex_file, write_hex_file
 from check_sim import reference_output
 
 FS, FP, FST = 7.68e6, 2.25e6, 2.75e6
 N, AMP, SEED = 65536, 0.48, 1
-run = Path("sim_runs/channel_random")
-coeff = Path("out/M41_coefficients.dat")
+p = argparse.ArgumentParser()
+p.add_argument("--run-dir", type=Path, default=Path("sim_runs/channel_random"))
+p.add_argument("--coeff-file", type=Path, default=Path("out/M41_coefficients.dat"))
+p.add_argument("--data-bits", type=int, default=16)
+p.add_argument("--coeff-bits", type=int, default=16)
+a = p.parse_args()
+run, coeff = a.run_dir, a.coeff_file
 
 # entrada: ruido blanco uniforme en +/-AMP del fondo de escala
-amax = int(AMP * 2**15)
+amax = int(AMP * 2**(a.data_bits - 1))
 x = np.random.default_rng(SEED).integers(-amax, amax + 1, N)
 run.mkdir(parents=True, exist_ok=True)
-write_hex_file(run / "input_signal.dat", x, 16)
-shutil.copy(coeff, run / coeff.name)
+write_hex_file(run / "input_signal.dat", x, a.data_bits)
 
 # referencia: misma aritmetica que el RTL
 c = read_hex_file(coeff, 16)

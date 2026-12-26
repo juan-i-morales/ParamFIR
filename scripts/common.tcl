@@ -26,6 +26,7 @@ array set DEFAULTS {
     python      {}
     part        xc7z045ffg900-2
     docs        0
+    stim        tones
     exit        1
 }
 # nbits      : coefficient word length (CoeffBits); also DataBits unless data_bits is set
@@ -115,6 +116,9 @@ proc make_config {overrides} {
     if {$c(dut) ne "fir_param" && $c(dut) ne "firx2_param"} { fail "dut must be fir_param or firx2_param" }
     if {$c(simulator) ne "xsim" && $c(simulator) ne "iverilog"} { fail "simulator must be xsim or iverilog" }
     if {$c(data_bits) eq ""} { set c(data_bits) $c(nbits) }
+    if {$c(stim) ne "tones" && $c(stim) ne "noise"} { fail "stim must be tones or noise" }
+    if {$c(stim) eq "noise" && $c(dut) ne "fir_param"} { fail "stim=noise only supports fir_param" }
+
 
     set win [expr {$tcl_platform(platform) eq "windows"}]
     if {$c(python) eq ""} { set c(python) [expr {$win ? "python" : "python3"}] }
@@ -127,6 +131,7 @@ proc run_tag {cfg} {
     array set c $cfg
     set tag "$c(dut)_t$c(taps)_c$c(nbits)_d$c(data_bits)"
     if {$c(coeff_file) ne ""} { set tag "$c(dut)_[file rootname [file tail $c(coeff_file)]]_c$c(nbits)_d$c(data_bits)" }
+    if {$c(stim) eq "noise"} { append tag "_noise" }
     return $tag
 }
 
