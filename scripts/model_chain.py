@@ -5,6 +5,9 @@ Usa la misma aritmetica que el RTL (check_sim.reference_output).
 Ejecutar desde la raiz del repo, despues de design_halfbands.py.
 """
 from pathlib import Path
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 import numpy as np
 from scipy.signal import csd, welch
 
@@ -116,5 +119,28 @@ for i, name in enumerate(NAMES):
     print(f"   {name:6s} ganancia maxima {gain:.3f}")
 print(f"   pico de entrada sin saturacion garantizada: {safe:.3f} "
       f"({20 * np.log10(safe):.1f} dBFS)")
+
+# 4. figura de la cadena completa (usa la respuesta medida en el punto 1)
+h = COEFFS[0] / 2**15
+for c in COEFFS[1:]:
+    up = np.zeros(2 * h.size - 1)
+    up[::2] = h
+    h = np.convolve(up, c / 2**15)          # ganancia DC 1 en toda la cadena
+Hq = 20 * np.log10(np.abs(np.fft.rfft(h, 1 << 17)) + 1e-12)
+fq = np.fft.rfftfreq(1 << 17, 1 / (FS0 * L))
+fig, (a1, a2) = plt.subplots(2, 1, figsize=(10, 7))
+for ax in (a1, a2):
+    ax.plot(fq / 1e6, Hq, lw=0.9, label="Q1.15 coefficients")
+    ax.plot(f / 1e6, H, "--", lw=0.8, label="fixed-point model, random noise")
+    ax.set_ylabel("Magnitude (dB)")
+    ax.grid(alpha=0.3)
+a1.hlines(-60, FST / 1e6, FS0 * L / 2e6, colors="k", linestyles=":", label="-60 dB mask")
+a1.set(xlim=(0, FS0 * L / 2e6), ylim=(-100, 5),
+       title="x16 chain: 7.68 to 122.88 MS/s")
+a1.legend(loc="upper right")
+a2.set(xlim=(0, FP / 1e6), ylim=(-0.2, 0.2), title="Passband detail",
+       xlabel="Frequency (MHz)")
+fig.tight_layout()
+fig.savefig(Path("docs") / "figures" / "chain_response.png", dpi=120)
 
 print("\nPASS" if rip < 0.2 and rej >= 60 and ref_ok else "\nFAIL")

@@ -34,13 +34,17 @@ HB1 has its passband edge at 2.45 MHz, so that it also rejects the image of the 
 - No signal with a peak up to 0.487 of full scale (-6.2 dBFS) can saturate.
 - **Latency**: 650 clocks, plus 421 clocks of filter group delay.
 
+![x16 chain response](docs/figures/chain_response.png)
+
+`model_chain.py` generates this figure.
+
 ### Implementation results
 
 Out-of-context, `xc7z045ffg900-2`, Vivado 2021.2, 122.88 MHz clock.
 
-| DSP48E1 | WNS | WHS |
-|---|---|---|
-| 33 | +1.514 ns | +0.063 ns |
+| LUT | FF | DSP48E1 | WNS | WHS |
+|---|---|---|---|---|
+| 482 | 506 | 33 | +1.514 ns | +0.063 ns |
 
 The critical path is the far sample register of `fir_sym`, which fans out to its 21 DSPs (mostly routing delay). That stage captures only every 16 clocks, but no multicycle exception is used, so it is analyzed as a single-cycle path. Input and output paths are not analyzed.
 
