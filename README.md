@@ -1,18 +1,65 @@
 # Parameterized FIR Filter using Python and Verilog
 
-Parameterized low-pass FIR filter: a Python tool designs and quantizes the coefficients, and the Verilog modules read them at elaboration time. Tcl scripts run each step from the console (simulation and bit-exact check, synthesis, implementation, MATLAB analysis), with no Vivado project.
+Parameterized FIR filters in Verilog, with coefficients designed and quantized in Python and read at elaboration time. It includes an LTE 5 MHz baseband chain (channel filter and x16 interpolation, 7.68 to 122.88 MS/s). Everything runs from the console, with no Vivado project.
 
 ## Features
 
 - **Coefficient generation**: windowed-sinc low-pass design (Hamming window), normalized to unity DC gain, or coefficients loaded from a file (e.g. exported from MATLAB).
 - **Fixed-point quantization**: signed two's complement, Q1.(n-1), with configurable word length and clipping warnings.
-- **Verilog modules**: `fir_param` (direct form, N taps) and `firx2_param` (x2 interpolator), with independent data and coefficient widths.
+- **Verilog modules**: `fir_param` (direct form, N taps), `firx2_param` (x2 interpolator), `fir_sym` (symmetric systolic FIR), `halfband_x2` (polyphase x2 interpolator) and `chain_x16`.
+- **Single clock**: the multirate chain uses clock enables, with no derived clocks.
 - **Safe arithmetic**: full-precision accumulator (no overflow), rounding and saturation at the output.
 - **Automated verification**: the RTL output is compared bit by bit with a fixed-point Python model (PASS/FAIL).
 
+## x16 interpolation chain (LTE 5 MHz)
+
+`chain_x16` takes one real channel (I or Q) from 7.68 to 122.88 MS/s with 16-bit data. The clock runs at the output rate, and a 4-bit counter gives the clock enables of the five stages.
+
+| Stage | Module | Taps | Output rate (MS/s) | DSP48E1 |
+|---|---|---|---|---|
+| Channel filter | `fir_sym` | 41 | 7.68 | 21 |
+| HB1 | `halfband_x2` | 19 | 15.36 | 5 |
+| HB2 | `halfband_x2` | 11 | 30.72 | 3 |
+| HB3 | `halfband_x2` | 7 | 61.44 | 2 |
+| HB4 | `halfband_x2` | 7 | 122.88 | 2 |
+
+HB1 has its passband edge at 2.45 MHz, so that it also rejects the image of the channel filter transition band.
+
+| Whole chain | Specification | Floating point | Q1.15 coefficients | Fixed-point model, random noise |
+|---|---|---|---|---|
+| Passband ripple (0 to 2.25 MHz) | < 0.2 dB | 0.152 dB | 0.149 dB | 0.155 dB |
+| Rejection (from 2.75 MHz) | >= 60 dB | 61.38 dB | 61.28 dB | 61.26 dB |
+
+- Data is rounded and saturated to 16 bits after every stage. With an OFDM-like signal of peak 0.48, the rounding error against floating point is -96.9 dBFS rms.
+- No signal with a peak up to 0.487 of full scale (-6.2 dBFS) can saturate.
+- **Latency**: 650 clocks, plus 421 clocks of filter group delay.
+
+### Implementation results
+
+Out-of-context, `xc7z045ffg900-2`, Vivado 2021.2, 122.88 MHz clock.
+
+| DSP48E1 | WNS | WHS |
+|---|---|---|
+| 33 | +1.514 ns | +0.063 ns |
+
+The critical path is the far sample register of `fir_sym`, which fans out to its 21 DSPs (mostly routing delay). That stage captures only every 16 clocks, but no multicycle exception is used, so it is analyzed as a single-cycle path. Input and output paths are not analyzed.
+
+### Reproduce
+
+In Windows `cmd`, from the repository root:
+
+```
+python scripts\design_halfbands.py
+python scripts\model_chain.py
+python scripts\sim_chain.py
+vivado -mode batch -nojournal -log vivado.log -source scripts\synth_chain.tcl
+```
+
+`sim_chain.py` compares 48000 output samples of the RTL with the model, bit by bit, using full-scale noise so that saturation is exercised. It must run before `synth_chain.tcl`, which takes the coefficient files it writes. `sim_fir_sym.py` and `sim_halfband.py` test the stages alone. These three scripts use xsim by default (`--sim iverilog` for Icarus Verilog).
+
 ## Channel filter (LTE 5 MHz)
 
-A 41-tap low-pass channel filter for I/Q baseband samples at 7.68 MS/s with 16-bit data, run on `fir_param`. Coefficients: `data/channel_M41.txt`.
+A 41-tap low-pass channel filter for I/Q baseband samples at 7.68 MS/s with 16-bit data, shown here on `fir_param` (the chain uses `fir_sym`, with the same arithmetic). Coefficients: `data/channel_M41.txt`.
 
 | | Specification | Q1.15 coefficients | Random-noise test |
 |---|---|---|---|
@@ -49,18 +96,18 @@ vivado -mode batch -nojournal -log vivado.log -source scripts\impl.tcl -tclargs 
 
 | Path | Content |
 | --- | --- |
-| `rtl/` | `fir_param.v`, `firx2_param.v`, `fir.v` |
+| `rtl/` | `chain_x16.v`, `fir_sym.v`, `halfband_x2.v`, `fir_param.v`, `firx2_param.v`, `fir.v` |
 | `tb/` | Testbenches |
-| `scripts/` | `sim.tcl`, `synth.tcl`, `impl.tcl`, `matlab.tcl` (flow), `common.tcl` (configurations), `fir_coeff.py` (coefficients and test vector), `check_sim.py` (bit-exact check), `design_channel.py` (channel filter design), `gen_random.py` (random-noise input and response estimate) |
+| `scripts/` | `sim.tcl`, `synth.tcl`, `impl.tcl`, `matlab.tcl` (flow), `common.tcl` (configurations), `fir_coeff.py` (coefficients and test vector), `check_sim.py` (bit-exact check), `design_channel.py` (channel filter design), `gen_random.py` (random-noise input and response estimate), `design_halfbands.py` (halfband design), `model_chain.py` (fixed-point chain model), `sim_*.py` (bit-exact tests of the chain and its stages), `synth_chain.tcl`, `synth_fir_sym.tcl`, `synth_halfband.tcl` (implementation) |
 | `docs/` | Module documentation, figures and [examples](docs/examples.md) |
 | `matlab/` | Time and frequency analysis of the simulated signal (VCD) |
-| `data/` | `channel_M41.txt` (channel filter), `Matlab_coeff.txt` (example of external coefficients) |
+| `data/` | `channel_M41.txt` (channel filter), `halfband*.txt` (halfbands), `Matlab_coeff.txt` (example of external coefficients) |
 | `out/`, `sim_runs/`, `build/` | Generated files (ignored by git) |
 
 ## Requirements
 
 - Vivado (tested with 2021.2) with `xvlog`, `xelab` and `xsim` in the `PATH`. Icarus Verilog is also supported (`simulator=iverilog`).
-- Python 3 with the packages in `scripts/requirements.txt` (`numpy`; `matplotlib` for plots; `scipy` and `matplotlib` for `stim=noise`).
+- Python 3 with the packages in `scripts/requirements.txt` (`numpy`; `matplotlib` for plots; `scipy` for the filter design and chain model; `scipy` and `matplotlib` for `stim=noise`).
 
 ```bash
 pip install -r scripts/requirements.txt
@@ -159,6 +206,18 @@ Ports: `data_in`, `data_out` (signed), `rst` (synchronous, active high), `clk`.
 
 Same interface plus zero insertion: the output is a x2 interpolation of the input. The scaling is compensated (shift by `CoeffBits-2`), so the coefficients must have unity DC gain. Input samples must be held for two clock cycles. **Latency**: 3 clock cycles plus the group delay.
 
+### `fir_sym`
+
+Linear-phase FIR with an odd number of symmetric taps and a clock enable `ce`. It uses `(NCoeff+1)/2` DSPs. Output scaling as in `fir_param`. **Latency**: `(NCoeff-1)/2 + 4` `ce` periods, plus the group delay.
+
+### `halfband_x2`
+
+Polyphase x2 interpolator for halfband filters of `4k+3` taps, with clock enables `ce_in` and `ce_out`. It uses `(NCoeff+1)/4` DSPs. **Latency**: `(NCoeff+1)/2 + 8` `ce_out` periods, plus the group delay.
+
+### `chain_x16`
+
+Ports: `clk`, `rst`, `data_in`, `sample_ce` (high when `data_in` is captured, every 16 clocks) and `data_out` (a new sample every clock).
+
 ### `fir`
 
 Minimal 4-tap example with fixed coefficients and unsigned data. **Latency**: 1 clock cycle.
@@ -171,7 +230,8 @@ Detailed descriptions and diagrams are in `docs/`.
 - The default test vector (amplitude 0.85) does not reach saturation. Saturation was checked separately with full-scale signals in Icarus Verilog.
 - For `firx2_param`, the test vector holds each sample for two clock cycles (`fir_coeff.py --hold 2`), as a 25 MS/s source would.
 - The channel filter is also verified with random noise (`stim=noise`).
-- Implementation results exist for the channel filter at 7.68 MHz. Timing of the 81-tap filter at 50 MHz has not been measured.
+- `fir_sym`, `halfband_x2` and `chain_x16` are bit-exact against the model in xsim.
+- Implementation results exist for the channel filter on `fir_param` at 7.68 MHz and for the chain at 122.88 MHz. Timing of the 81-tap filter at 50 MHz has not been measured.
 
 ## Troubleshooting
 
