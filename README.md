@@ -136,22 +136,17 @@ The figures below were generated with MATLAB from the xsim VCD dump.
 
 ### `firx2_param`: x2 interpolation (81 taps, 16 bits, 25 to 50 MS/s)
 
-The input tones are sampled at 25 MS/s and each sample is held for two clock cycles. The cutoff is 12.5 MHz (`f_clk/4`), so both tones are kept and their images at 25 MHz - f are removed.
+The input tones are sampled at 25 MS/s and each sample is held for two clock cycles. The cutoff is 4 MHz, so the filter removes both the 8 MHz spurious tone and the images created by the x2 interpolation.
 
-![Time domain](docs/figures/matlab_firx2_param_time.png)
-
-![Frequency domain](docs/figures/matlab_firx2_param_frequency.png)
-
-| Component | Frequency (MHz) | Level vs. input tone (dB) | Quantized filter (dB) |
-|---|---|---|---|
-| tone | 0.2 | 0.00 | 0.00 |
-| tone | 8 | 0.01 | 0.01 |
-| image of 0.2 MHz | 24.8 | -68.29 | -68.27 |
-| image of 8 MHz | 17 | -61.35 | -61.38 |
+| Component | Frequency (MHz) | Level vs. input tone (dB) |
+|---|---|---|
+| wanted tone | 0.2 | 0.0 |
+| spurious tone | 8 | -88.3 |
+| image of 0.2 MHz | 24.8 | -66.4 |
+| image of 8 MHz | 17 | -62.6 |
 
 0 of 1187 samples differ from the model. The measured latency is 3 cycles.
 
-Signals close to 12.5 MHz fall in the transition band: they are attenuated and their images are only partly removed.
 
 ## Verilog modules
 

@@ -69,7 +69,7 @@ set SWEEP {
     {dut fir_param   taps 14 nbits 16}
     {dut fir_param   taps 31 nbits 12}
     {dut fir_param   taps 14 nbits 16 data_bits 12}
-    {dut firx2_param taps 81 nbits 16 f_cut 12.5e6}
+    {dut firx2_param taps 81 nbits 16 f_cut 4e6}
 }
 
 # --------------------------------------------------------------------------
