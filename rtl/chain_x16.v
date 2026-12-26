@@ -1,6 +1,6 @@
 //! @title x16 interpolation chain
 //! @author Juan Ignacio Morales (morales.juan.ignacio@gmail.com)
-//! @version 1.0
+//! @version 1.1
 //! @date 2026-12-26
 //! @brief LTE 5 MHz channel filter followed by four halfbands, 7.68 to 122.88 MS/s, single clock
 //!
@@ -36,10 +36,19 @@ module chain_x16 #(
         else     cnt <= cnt + 1'b1;
     end
 
-    wire ce16 = (cnt == 4'd0);
-    wire ce8  = (cnt[2:0] == 3'd0);
-    wire ce4  = (cnt[1:0] == 2'd0);
-    wire ce2  = (cnt[0] == 1'b0);
+    // Registered clock enables, decoded one cycle early so that they match cnt.
+    // max_fanout lets Vivado replicate them close to their loads.
+    (* max_fanout = 64 *) reg ce16, ce8, ce4, ce2;
+    always @(posedge clk) begin
+        if (rst) begin
+            ce16 <= 1'b1; ce8 <= 1'b1; ce4 <= 1'b1; ce2 <= 1'b1;
+        end else begin
+            ce16 <= &cnt;
+            ce8  <= &cnt[2:0];
+            ce4  <= &cnt[1:0];
+            ce2  <= cnt[0];
+        end
+    end
     assign sample_ce = ce16;
 
     wire signed [DataBits-1:0] y_ch, y1, y2, y3;

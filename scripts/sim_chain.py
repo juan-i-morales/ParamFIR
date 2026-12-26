@@ -79,4 +79,4 @@ bad = np.count_nonzero(got != exp) if got.size == exp.size else -1
 print(f"chain_x16: {'PASS' if bad == 0 else 'FAIL'}  {got.size} muestras, "
       f"{bad} distintas, latencia {LATENCY}")
 print("saturadas por etapa (canal, HB1..HB4):", *rails)
-raise SystemExit(bad != 0)
+raise SystemExit(int(bad != 0))
