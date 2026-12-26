@@ -18,6 +18,7 @@ Parameterized low-pass FIR filter: a Python tool designs and quantizes the coeff
 | `tb/` | Testbenches |
 | `scripts/` | `run_fir.tcl` (flow), `fir_coeff.py` (coefficients and test vector), `check_sim.py` (bit-exact check) |
 | `docs/` | Module documentation and example figures |
+| `matlab/` | Time and frequency analysis of the simulated signal (VCD) |
 | `data/` | `Matlab_coeff.txt`, example of external coefficients |
 | `out/`, `sim_runs/` | Generated files (ignored by git) |
 
@@ -99,6 +100,43 @@ Frequency response of the floating-point and quantized filters, phase, and quant
 Two-tone test (0.2 MHz and 8 MHz) before and after the floating-point reference filter. The 8 MHz tone is attenuated by about 35 dB:
 
 ![Verification](docs/figures/verification.png)
+
+## Analysis of the simulated signal (MATLAB)
+
+The scripts in `matlab/` read the VCD dump of the RTL simulation, compare `data_out` with a bit-exact model and analyze the signal in time and frequency. The test signal has two tones: 0.2 MHz (wanted) and 8 MHz (to be removed).
+
+1. Run a simulation with the waveform dump (xsim): `vivado -mode batch -nojournal -nolog -source scripts\run_fir.tcl -tclargs "vcd=1"`
+2. In MATLAB, set `run_name` in `matlab/run_fir_analysis.m` and run it. The figures are saved in the run folder.
+
+The figures below were generated with MATLAB from the xsim VCD dump.
+
+### `fir_param`: low-pass filtering (14 taps, 16 bits)
+
+![Time domain](docs/figures/matlab_fir_param_time.png)
+
+![Frequency domain](docs/figures/matlab_fir_param_frequency.png)
+
+| Tone (MHz) | Input (dBFS) | Output (dBFS) | Gain (dB) | Quantized filter (dB) |
+|---|---|---|---|---|
+| 0.2 | -6.02 | -6.04 | -0.02 | -0.02 |
+| 8 | -9.12 | -43.34 | -34.22 | -34.22 |
+
+0 of 1054 samples differ from the model. The measured latency is 2 cycles.
+
+### `firx2_param`: x2 interpolation (81 taps, 16 bits)
+
+![Time domain](docs/figures/matlab_firx2_param_time.png)
+
+![Frequency domain](docs/figures/matlab_firx2_param_frequency.png)
+
+| Tone (MHz) | Input (dBFS) | Output (dBFS) | Gain (dB) |
+|---|---|---|---|
+| 0.2 | -6.04 | -6.03 | 0.02 |
+| 8 | -9.15 | -95.84 | -86.69 |
+
+0 of 1187 samples differ from the model. The measured latency is 3 cycles.
+
+How to read these plots: the module keeps one of every two input samples, so its effective input rate is 25 MS/s (the input spectrum shown is that of `data_in` at 50 MS/s). Zero insertion creates images at 25 MHz - f. They appear attenuated in the output spectrum at 17 MHz and 24.8 MHz. The peaks at those frequencies in the output / input ratio are not gain: the input has almost no energy there.
 
 ## Verilog modules
 
