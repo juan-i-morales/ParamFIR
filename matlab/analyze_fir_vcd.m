@@ -1,5 +1,5 @@
 function res = analyze_fir_vcd(run_dir, varargin)
-%ANALYZE_FIR_VCD  Time and frequency analysis of a run of run_fir.tcl.
+%ANALYZE_FIR_VCD  Time and frequency analysis of a run of sim.tcl.
 %
 %   res = analyze_fir_vcd(run_dir)
 %   res = analyze_fir_vcd(run_dir, 'plots', false, 'save', false, ...)
@@ -323,7 +323,7 @@ end
 % Local functions
 % =========================================================================
 function cfg = read_sim_cfg(path)
-% Parameters written by run_fir.tcl in sim_cfg.vh.
+% Parameters written by sim.tcl in sim_cfg.vh.
 txt = fileread(path);
 tok = regexp(txt, 'parameter\s+(\w+)\s*=\s*([^;]+);', 'tokens');
 cfg = struct();

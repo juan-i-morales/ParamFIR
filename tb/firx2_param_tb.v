@@ -5,7 +5,7 @@
 //! @brief Testbench for the interpolation FIR filter: reads input_signal.dat and writes the filter output to out.txt
 //!
 //! The configuration (DataBits, CoeffBits, NCoeff, Coeff_File, NData) comes from
-//! sim_cfg.vh when the macro SIM_CFG is defined (run_fir.tcl does this and
+//! sim_cfg.vh when the macro SIM_CFG is defined (sim.tcl does this and
 //! generates the file), otherwise from the defaults below.
 //!
 //! out.txt holds one signed decimal per clock cycle, sampled half a period

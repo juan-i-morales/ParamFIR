@@ -1,6 +1,6 @@
 # Parameterized FIR Filter using Python and Verilog
 
-Parameterized low-pass FIR filter: a Python tool designs and quantizes the coefficients, and the Verilog modules read them at elaboration time. A Tcl script runs the whole flow from the console (coefficients, simulation, bit-exact check), with no Vivado project.
+Parameterized low-pass FIR filter: a Python tool designs and quantizes the coefficients, and the Verilog modules read them at elaboration time. Tcl scripts run each step from the console (simulation and bit-exact check, synthesis, implementation, MATLAB analysis), with no Vivado project.
 
 ## Features
 
@@ -16,11 +16,11 @@ Parameterized low-pass FIR filter: a Python tool designs and quantizes the coeff
 | --- | --- |
 | `rtl/` | `fir_param.v`, `firx2_param.v`, `fir.v` |
 | `tb/` | Testbenches |
-| `scripts/` | `run_fir.tcl` (flow), `fir_coeff.py` (coefficients and test vector), `check_sim.py` (bit-exact check) |
+| `scripts/` | `sim.tcl`, `synth.tcl`, `impl.tcl`, `matlab.tcl` (flow), `common.tcl` (configurations), `fir_coeff.py` (coefficients and test vector), `check_sim.py` (bit-exact check) |
 | `docs/` | Module documentation and example figures |
 | `matlab/` | Time and frequency analysis of the simulated signal (VCD) |
 | `data/` | `Matlab_coeff.txt`, example of external coefficients |
-| `out/`, `sim_runs/` | Generated files (ignored by git) |
+| `out/`, `sim_runs/`, `build/` | Generated files (ignored by git) |
 
 ## Requirements
 
@@ -36,15 +36,15 @@ pip install -r scripts/requirements.txt
 From the repository root:
 
 ```
-vivado -mode batch -nojournal -nolog -source scripts\run_fir.tcl
+vivado -mode batch -nojournal -nolog -source scripts\sim.tcl
 ```
 
-Without arguments it runs the configurations listed in `SWEEP` inside the script and prints a PASS/FAIL summary. Each run is created in `sim_runs/<config>/` with its coefficients, `run.log`, `out.txt` and the result of the check.
+Without arguments it runs the configurations listed in `SWEEP` (in `scripts/common.tcl`) and prints a PASS/FAIL summary. Each run is created in `sim_runs/<config>/` with its coefficients, `run.log`, `out.txt` and the result of the check.
 
 A single configuration is selected with `key=value` arguments. In `cmd`, quote each argument, since `=` is treated as a separator:
 
 ```
-vivado -mode batch -nojournal -nolog -source scripts\run_fir.tcl -tclargs "dut=fir_param" "taps=31" "nbits=12"
+vivado -mode batch -nojournal -nolog -source scripts\sim.tcl -tclargs "dut=fir_param" "taps=31" "nbits=12"
 ```
 
 | Key | Default | Description |
@@ -61,10 +61,21 @@ vivado -mode batch -nojournal -nolog -source scripts\run_fir.tcl -tclargs "dut=f
 | `simulator` | `xsim` | `xsim` or `iverilog` |
 | `vcd`, `vcd_skip_us` | 0, 0 | Waveform dump (`waves.vcd`, xsim only) |
 | `plots` | `none` | Python plots (`none`, `save`, `show`) |
+| `part` | `xc7z045ffg900-2` | FPGA part (`synth.tcl`, `impl.tcl`) |
+| `docs` | 0 | `matlab.tcl`: copy the figures to `docs/figures` |
 | `python` | `python` | Python executable |
 | `sweep` | 0 | Run the `SWEEP` list, applying the other keys to each entry |
 
 The flow does not open or modify any Vivado project: it calls `xvlog`, `xelab` and `xsim` directly and copies the sources it simulates into the run directory.
+
+## Synthesis and implementation
+
+Out-of-context flow for the ZC706 board (`xc7z045ffg900-2`): resources and timing of the filter alone, with a clock constraint taken from `f_clk`. No pins and no bitstream. Results go to `build/<config>/`.
+
+```
+vivado -mode batch -nojournal -nolog -source scripts\synth.tcl
+vivado -mode batch -nojournal -nolog -source scripts\impl.tcl
+```
 
 ## Python tool
 
@@ -108,16 +119,16 @@ The scripts in `matlab/` read the VCD dump of the RTL simulation, compare `data_
 1. Run the simulations with the waveform dump (xsim):
 
    ```
-   vivado -mode batch -nojournal -nolog -source scripts\run_fir.tcl -tclargs "sweep=1" "vcd=1"
+   vivado -mode batch -nojournal -nolog -source scripts\sim.tcl -tclargs "sweep=1" "vcd=1"
    ```
 
-2. Analyze both modules from the repository root, without opening the MATLAB desktop (R2019a or later, with `matlab` in the `PATH`):
+2. Analyze the runs with MATLAB (R2019a or later, `matlab` in the `PATH`):
 
    ```
-   matlab -batch "addpath matlab; analyze_fir_vcd('sim_runs/fir_param_t14_c16_d16'); analyze_fir_vcd('sim_runs/firx2_param_t81_c16_d16');"
+   vivado -mode batch -nojournal -nolog -source scripts\matlab.tcl -tclargs "sweep=1" "docs=1"
    ```
 
-   The figures are saved in each run folder. To analyze a single run interactively, set `run_name` in `matlab/run_fir_analysis.m` and run it.
+   The figures are saved in each run folder; `docs=1` also updates the ones shown below. To analyze a single run interactively, set `run_name` in `matlab/run_fir_analysis.m` and run it.
 
 The figures below were generated with MATLAB from the xsim VCD dump.
 

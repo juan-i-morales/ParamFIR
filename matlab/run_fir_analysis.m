@@ -1,4 +1,4 @@
-%RUN_FIR_ANALYSIS  Analyze one run of scripts/run_fir.tcl (made with vcd=1).
+%RUN_FIR_ANALYSIS  Analyze one run of scripts/sim.tcl (made with vcd=1).
 %
 %   Edit the CONFIGURATION block and run the script (F5 or run_fir_analysis).
 %   It adds matlab/ to the path, checks that the run folder has what the

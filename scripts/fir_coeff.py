@@ -14,7 +14,7 @@ read by the Verilog design and its testbench. By default both files go to
     out/input_signal.dat            two-tone test signal
 
 With --project-root <dir> the files are written to the layout used by
-run_fir.tcl instead:
+sim.tcl instead:
 
     <dir>/ParamFIR.srcs/data_1/M<taps>_coefficients.dat
     <dir>/ParamFIR.srcs/sim_1/data/input_signal.dat
@@ -52,7 +52,7 @@ import numpy as np
 # Default output directory (relative to the current working directory).
 DEFAULT_OUT_DIR = Path("out")
 
-# Layout used when --project-root is given (consumed by run_fir.tcl).
+# Layout used when --project-root is given (consumed by sim.tcl).
 COEFF_DIR = Path("ParamFIR.srcs") / "data_1"
 SIGNAL_DIR = Path("ParamFIR.srcs") / "sim_1" / "data"
 
@@ -283,7 +283,7 @@ def parse_args(argv=None) -> argparse.Namespace:
                      help="directory for the .dat files (flat layout)")
     out.add_argument("--project-root", type=Path, default=None,
                      help="write the .dat files under <root>/ParamFIR.srcs/... "
-                          "(layout used by run_fir.tcl); overrides --out-dir")
+                          "(layout used by sim.tcl); overrides --out-dir")
     out.add_argument("--no-write", action="store_true",
                      help="do not write any .dat file")
     out.add_argument("--plots", choices=("show", "save", "none"), default="show",
