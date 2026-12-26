@@ -272,6 +272,9 @@ def parse_args(argv=None) -> argparse.Namespace:
     tb = p.add_argument_group("test signal")
     tb.add_argument("--f1", type=float, default=2e5, help="first tone, Hz")
     tb.add_argument("--f2", type=float, default=8e6, help="second tone, Hz")
+    tb.add_argument("--hold", type=int, default=1,
+                    help="clock cycles each input sample is held (2 for the x2 "
+                         "interpolator: tones are sampled at f_clk/2)")
     tb.add_argument("--vector-length", type=int, default=1000,
                     help="number of samples written to the testbench input file")
 
@@ -292,6 +295,8 @@ def parse_args(argv=None) -> argparse.Namespace:
 
 def validate(args: argparse.Namespace) -> None:
     nyquist = args.f_clk / 2
+    if args.hold < 1:
+        raise ValueError("--hold must be at least 1")
     if args.data_bits is None:
         args.data_bits = args.nbits
     for name in ("nbits", "data_bits"):
@@ -302,8 +307,9 @@ def validate(args: argparse.Namespace) -> None:
     if args.f_cut is not None and not 0 < args.f_cut < nyquist:
         raise ValueError(f"--f-cut must be between 0 and f_clk/2 ({nyquist:g} Hz)")
     for name in ("f1", "f2"):
-        if not 0 < getattr(args, name) < nyquist:
-            raise ValueError(f"--{name} must be between 0 and f_clk/2 ({nyquist:g} Hz)")
+        if not 0 < getattr(args, name) < nyquist / args.hold:
+            raise ValueError(f"--{name} must be between 0 and {nyquist / args.hold:g} Hz "
+                             "(half the input sample rate)")
     if args.vector_length < 1:
         raise ValueError("--vector-length must be positive")
 
@@ -343,8 +349,13 @@ def main(argv=None) -> int:
 
     # ---- Test signal and floating-point reference -------------------------
     n_signal = max(N_ANALYSIS, args.vector_length)
-    t, x = make_test_signal(args.f_clk, args.f1, args.f2, n_signal)
-    y = np.convolve(x, h, mode="same")  # centered: delay-compensated reference
+    hold = args.hold
+    _, x_in = make_test_signal(args.f_clk / hold, args.f1, args.f2, -(-n_signal // hold))
+    x = np.repeat(x_in, hold)[:n_signal]  # what drives data_in, one value per clock
+    t = np.arange(n_signal) / args.f_clk
+    # The filter sees one sample every "hold" clocks and zeros in between
+    stuffed = np.where(np.arange(n_signal) % hold == 0, x, 0.0)
+    y = hold * np.convolve(stuffed, h, mode="same")  # delay-compensated reference
     x_codes, _, _ = quantize(x[: args.vector_length], args.data_bits)
 
     # ---- Output files -----------------------------------------------------

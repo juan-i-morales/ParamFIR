@@ -27,7 +27,7 @@ function res = analyze_fir_vcd(run_dir, varargin)
 %     'max_lag'  largest lag searched, in clock cycles (default 8)
 %
 %   res fields: lag, phase, n_compared, n_mismatch, max_err_lsb, rms_err_lsb,
-%   tones (struct array), floor_dbfs, spur_dbfs, pass.
+%   tones and images (struct arrays), floor_dbfs, spur_dbfs, pass.
 %
 %   Latency convention: both signals are sampled just before each rising
 %   edge, so an output register that captures x at edge n shows it in sample
@@ -175,23 +175,31 @@ fprintf('Rounding err.: max |DUT - model| = %g LSB, rms vs ideal = %.3f LSB (ide
         res.max_err_lsb, res.rms_err_lsb);
 
 % ---- Frequency analysis ------------------------------------------------------------
-% Steady-state segment: skip the filter transient, align output with input.
+% Steady-state segment: skip the filter transient and stop at the end of the
+% input (the testbench then feeds zeros to flush the filter).
 skip = NC + best.lag;
 a1   = n0 + skip;
-a2   = ns - best.lag;
-Nseg = a2 - a1 + 1;
-if Nseg < 64
-    warning('analyze_fir_vcd: only %d samples in steady state, spectrum skipped', Nseg);
+a2   = min(ns - best.lag, find(x_s ~= 0 & ~isnan(x_s), 1, 'last'));
+if a2 - a1 + 1 < 64
+    warning('analyze_fir_vcd: only %d samples in steady state, spectrum skipped', a2 - a1 + 1);
     res.tones = [];  res.floor_dbfs = NaN;  res.spur_dbfs = NaN;
     return
 end
-xs = x_s(a1:a2);
 ys = y_s(a1+best.lag : a2+best.lag);
+if is_x2
+    % The DUT keeps one of every two samples: analyze the input at fs/2.
+    kept = a1:a2;
+    kept = kept(mod((kept - n0) + best.phase, 2) == 0);
+    xs    = x_s(kept);
+    fs_in = fs / 2;
+else
+    xs    = x_s(a1:a2);
+    fs_in = fs;
+end
 FS = 2^(DB-1);
 
-w   = 0.5 - 0.5 * cos(2*pi*(0:Nseg-1)' / (Nseg-1));      % Hann (symmetric)
-[fx, Ax, Px] = tone_spectrum(xs, w, fs);
-[~,  Ay, Py] = tone_spectrum(ys, w, fs);
+[fxi, Ax, Px, swx] = tone_spectrum(xs, fs_in);
+[fx,  Ay, Py, swy] = tone_spectrum(ys, fs);
 nb = numel(fx);
 
 % Two strongest tones at the input (local maxima at least 5 bins apart).
@@ -206,58 +214,55 @@ for k = 1:numel(pk)
     if numel(tones_bin) == 2, break; end
 end
 
-sw = sum(w .^ 2);
-tones = struct('f', {}, 'a_in_dbfs', {}, 'a_out_dbfs', {}, 'gain_db', {}, 'h_db', {});
+tones  = struct('f', {}, 'a_in_dbfs', {}, 'a_out_dbfs', {}, 'gain_db', {}, 'h_db', {});
+images = tones;
 mask = false(nb, 1);
+mask(1:3) = true;                                         % DC and its leakage
+H_db = @(f) 20*log10(abs(freq_response(hq / 2^(CB-1), f, fs)));
 for k = 1:numel(tones_bin)
-    b  = tones_bin(k);
-    nbhd = max(b-2, 1) : min(b+2, nb);
-    % Tone amplitude from the energy in the main lobe (robust to scalloping).
-    a_in  = 2 * sqrt(sum(Px(nbhd)) / (Nseg * sw)) / FS;
-    a_out = 2 * sqrt(sum(Py(nbhd)) / (Nseg * sw)) / FS;
+    b = tones_bin(k);
     % Frequency refined by parabolic interpolation of the log magnitude.
-    f_t = fx(b);
-    if b > 1 && b < nb
+    f_t = fxi(b);
+    if b > 1 && b < numel(fxi)
         la = log(Ax(b-1)); lb = log(Ax(b)); lc = log(Ax(b+1));
         d  = 0.5 * (la - lc) / (la - 2*lb + lc);
-        if isfinite(d) && abs(d) <= 0.5, f_t = fx(b) + d * (fx(2) - fx(1)); end
+        if isfinite(d) && abs(d) <= 0.5, f_t = fxi(b) + d * (fxi(2) - fxi(1)); end
     end
-    tones(k).f          = f_t;
-    tones(k).a_in_dbfs  = 20*log10(max(a_in,  1e-12));
-    tones(k).a_out_dbfs = 20*log10(max(a_out, 1e-12));
-    tones(k).gain_db    = tones(k).a_out_dbfs - tones(k).a_in_dbfs;
-    tones(k).h_db       = NaN;
-    if ~is_x2
-        tones(k).h_db = 20*log10(abs(freq_response(hq / 2^(CB-1), f_t, fs)));
+    a_in = lobe_amplitude(fxi, Px, swx, numel(xs), f_t) / FS;
+    f_list = f_t;
+    if is_x2, f_list = [f_t, fs_in - f_t]; end            % tone and its image
+    for m = 1:numel(f_list)
+        a_out = lobe_amplitude(fx, Py, swy, numel(ys), f_list(m)) / FS;
+        t.f          = f_list(m);
+        t.a_in_dbfs  = 20*log10(max(a_in,  1e-12));
+        t.a_out_dbfs = 20*log10(max(a_out, 1e-12));
+        t.gain_db    = t.a_out_dbfs - t.a_in_dbfs;
+        t.h_db       = H_db(f_list(m));
+        if m == 1, tones(k) = t; else, images(k) = t; end
+        [~, c] = min(abs(fx - f_list(m)));
+        mask(max(c-8, 1) : min(c+8, nb)) = true;
     end
-    mask(max(b-8, 1) : min(b+8, nb)) = true;
 end
-mask(1:3) = true;                                         % DC and its leakage
-res.tones = tones;
+res.tones  = tones;
+res.images = images;
 
-% Noise floor and largest spur of the output outside the tone lobes.
+% Noise floor and largest spur of the output outside the tones and images.
 rest = Ay(~mask) / FS;
 res.floor_dbfs = 20*log10(max(median(rest), 1e-12));
 res.spur_dbfs  = 20*log10(max(max(rest), 1e-12));
 
-fprintf('\nTones (amplitude in dBFS, Hann window, %d samples, %.1f kHz/bin)\n', Nseg, (fx(2)-fx(1)) / 1e3);
-fprintf('  f (MHz)   input    output   gain (dB)   |H| model (dB)   difference\n');
-for k = 1:numel(tones)
-    if isnan(tones(k).h_db)
-        fprintf('  %7.3f  %7.2f  %7.2f  %9.2f   %14s   %10s\n', tones(k).f/1e6, ...
-                tones(k).a_in_dbfs, tones(k).a_out_dbfs, tones(k).gain_db, 'n/a', 'n/a');
-    else
-        fprintf('  %7.3f  %7.2f  %7.2f  %9.2f   %14.2f   %10.2f\n', tones(k).f/1e6, ...
-                tones(k).a_in_dbfs, tones(k).a_out_dbfs, tones(k).gain_db, ...
-                tones(k).h_db, tones(k).gain_db - tones(k).h_db);
-    end
+fprintf('\nTones (amplitude in dBFS, Hann window, %d output samples, %.1f kHz/bin)\n', ...
+        numel(ys), (fx(2)-fx(1)) / 1e3);
+fprintf('  component  f (MHz)   input    output   gain (dB)   |H| model (dB)\n');
+all_t = [tones, images];
+for k = 1:numel(all_t)
+    kind = 'tone ';
+    if k > numel(tones), kind = 'image'; end
+    fprintf('  %9s  %7.3f  %7.2f  %7.2f  %9.2f   %14.2f\n', kind, all_t(k).f/1e6, ...
+            all_t(k).a_in_dbfs, all_t(k).a_out_dbfs, all_t(k).gain_db, all_t(k).h_db);
 end
-fprintf('Output floor (median) %.1f dBFS, largest out-of-tone bin %.1f dBFS\n', ...
+fprintf('Output floor (median) %.1f dBFS, largest other bin %.1f dBFS\n', ...
         res.floor_dbfs, res.spur_dbfs);
-fprintf('(the largest out-of-tone bin is limited by Hann leakage and the short record)\n');
-if is_x2
-    fprintf('firx2_param: zero insertion creates images, so |H| is not compared.\n');
-end
 
 % ---- Figures ------------------------------------------------------------------------
 if opt.plots
@@ -282,27 +287,29 @@ if opt.plots
     % Frequency domain
     f2 = figure('Name', 'FIR frequency domain', 'Position', [150 80 700 600]);
     subplot(3,1,1);
-    plot(fx/1e6, 20*log10(max(Ax/FS, 1e-12)), 'LineWidth', 1); grid on;
-    ylim([-140 0]); xlabel('Frequency (MHz)'); ylabel('dBFS'); title('Input spectrum');
+    plot(fxi/1e6, 20*log10(max(Ax/FS, 1e-12)), 'LineWidth', 1); grid on;
+    xlim([0 fs/2e6]); ylim([-140 0]); xlabel('Frequency (MHz)'); ylabel('dBFS');
+    title(sprintf('Input spectrum (%g MS/s)', fs_in / 1e6));
     for k = 1:numel(tones)
         text(tones(k).f/1e6, tones(k).a_in_dbfs + 6, sprintf('%.2f MHz', tones(k).f/1e6), ...
              'HorizontalAlignment', 'center');
     end
     subplot(3,1,2);
     plot(fx/1e6, 20*log10(max(Ay/FS, 1e-12)), 'LineWidth', 1); grid on;
-    ylim([-140 0]); xlabel('Frequency (MHz)'); ylabel('dBFS'); title('Output spectrum');
+    xlim([0 fs/2e6]); ylim([-140 0]); xlabel('Frequency (MHz)'); ylabel('dBFS');
+    title(sprintf('Output spectrum (%g MS/s)', fs / 1e6));
     subplot(3,1,3);
-    if ~is_x2
-        Hc = 20*log10(max(abs(freq_response(hq / 2^(CB-1), fx, fs)), 1e-12));
-        plot(fx/1e6, Hc, 'LineWidth', 1); hold on;
-        plot([tones.f]/1e6, [tones.gain_db], 'o', 'LineWidth', 1.5);
-        grid on; ylim([-100 5]); xlabel('Frequency (MHz)'); ylabel('dB');
-        title('|H(f)| of the quantized filter and gain measured at the tones');
-        legend('|H(f)| model', 'Measured', 'Location', 'northeast');
-    else
-        plot(fx/1e6, 20*log10(max(Ay./max(Ax, 1e-12), 1e-12)), 'LineWidth', 1); grid on;
-        xlabel('Frequency (MHz)'); ylabel('dB'); title('Output / input spectrum ratio');
+    Hc = 20*log10(max(abs(freq_response(hq / 2^(CB-1), fx, fs)), 1e-12));
+    plot(fx/1e6, Hc, 'LineWidth', 1); hold on;
+    plot([tones.f]/1e6, [tones.gain_db], 'o', 'LineWidth', 1.5);
+    names = {'|H(f)| model', 'Tones'};
+    if ~isempty(images)
+        plot([images.f]/1e6, [images.gain_db], 'x', 'LineWidth', 1.5);
+        names{end+1} = 'Images';
     end
+    grid on; xlim([0 fs/2e6]); ylim([-100 5]); xlabel('Frequency (MHz)'); ylabel('dB');
+    title('|H(f)| of the quantized filter and measured levels');
+    legend(names{:}, 'Location', 'northeast');
     if opt.save
         print(f1, fullfile(run_dir, 'analysis_time.png'),      '-dpng', '-r150');
         print(f2, fullfile(run_dir, 'analysis_frequency.png'), '-dpng', '-r150');
@@ -393,16 +400,26 @@ y = min(max(y, -2^(nbits-1)), 2^(nbits-1) - 1);
 end
 
 
-function [f, A, P] = tone_spectrum(x, w, fs)
-% One-sided windowed spectrum: amplitude (coherent-gain corrected) and
-% squared magnitude of every bin.
+function [f, A, P, sw] = tone_spectrum(x, fs)
+% One-sided Hann-windowed spectrum: amplitude (coherent-gain corrected),
+% squared magnitude of every bin and window energy.
 N = numel(x);
-X = fft(x(:) .* w(:));
+w = 0.5 - 0.5 * cos(2*pi*(0:N-1)' / (N-1));              % Hann (symmetric)
+X = fft(x(:) .* w);
 nb = floor(N/2) + 1;
 X = X(1:nb);
 f = (0:nb-1)' * fs / N;
 A = 2 * abs(X) / sum(w);
 P = abs(X) .^ 2;
+sw = sum(w .^ 2);
+end
+
+
+function a = lobe_amplitude(f, P, sw, N, f0)
+% Tone amplitude from the energy in the main lobe around f0.
+[~, b] = min(abs(f - f0));
+nbhd = max(b-2, 1) : min(b+2, numel(P));
+a = 2 * sqrt(sum(P(nbhd)) / (N * sw));
 end
 
 

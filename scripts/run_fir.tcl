@@ -56,7 +56,10 @@ array set DEFAULTS {
 }
 # nbits      : coefficient word length (CoeffBits); also DataBits unless data_bits is set
 # data_bits  : data word length (DataBits), empty = nbits
-# f_cut      : empty = f_clk/25; ignored when coeff_file is given
+# f_cut      : empty = f_clk/25 (fir_param) or f_clk/4 (firx2_param);
+#              ignored when coeff_file is given
+# For firx2_param the test tones are sampled at f_clk/2 and each sample is held
+# for two clock cycles.
 # coeff_file : floating-point coefficients (e.g. from MATLAB), empty = design in Python
 # plots      : none | save (PNG files in the run directory)
 # exit       : 1 = exit with status 1 on failure (use 0 in the Vivado GUI console)
@@ -66,7 +69,7 @@ set SWEEP {
     {dut fir_param   taps 14 nbits 16}
     {dut fir_param   taps 31 nbits 12}
     {dut fir_param   taps 14 nbits 16 data_bits 12}
-    {dut firx2_param taps 81 nbits 16 f_cut 4e6}
+    {dut firx2_param taps 81 nbits 16 f_cut 12.5e6}
 }
 
 # --------------------------------------------------------------------------
@@ -160,6 +163,10 @@ proc run_one {overrides} {
     set args [list --project-root $rd --plots $c(plots) --fig-dir [file join $rd figures] \
                    --nbits $c(nbits) --data-bits $c(data_bits) --f-clk $c(f_clk) \
                    --f1 $c(f1) --f2 $c(f2) --vector-length $c(ndata)]
+    if {$c(dut) eq "firx2_param"} {
+        lappend args --hold 2
+        if {$c(f_cut) eq ""} { set c(f_cut) [expr {$c(f_clk) / 4.0}] }
+    }
     if {$c(coeff_file) ne ""} {
         lappend args --coeff-file [file normalize $c(coeff_file)]
     } else {
