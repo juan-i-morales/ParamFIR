@@ -73,4 +73,4 @@ for stage, ntaps, div in STAGES:
     print(f"HB{stage}: {'PASS' if bad == 0 else 'FAIL'}  {got.size} samples, "
           f"{bad} mismatches, latency {lat}, {rails} saturated")
 
-raise SystemExit(failures > 0)
+raise SystemExit(int(failures > 0))

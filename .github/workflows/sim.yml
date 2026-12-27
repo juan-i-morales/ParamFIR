@@ -1,0 +1,51 @@
+name: simulation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  icarus:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y iverilog tcl
+          pip install -r scripts/requirements.txt
+
+      - name: Basic filter (fir)
+        shell: bash
+        run: |
+          iverilog -g2012 -o fir.vvp rtl/fir.v tb/fir_tb.v
+          vvp fir.vvp | tee fir.log
+          grep -q "^PASS" fir.log
+
+      - name: Parameterized filters (fir_param, firx2_param)
+        run: tclsh scripts/sim.tcl sweep=1 simulator=iverilog
+
+      - name: Symmetric FIR (fir_sym)
+        run: python scripts/sim_fir_sym.py --sim iverilog
+
+      - name: Halfband stages (halfband_x2)
+        run: python scripts/sim_halfband.py --sim iverilog
+
+      - name: x16 chain (chain_x16)
+        run: python scripts/sim_chain.py --sim iverilog
+
+      - name: Reset with data in flight
+        run: python scripts/sim_reset.py --sim iverilog

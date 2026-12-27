@@ -69,4 +69,4 @@ for div in (16, 1):                       # clocks per sample
     print(f"fir_sym div={div}: {'PASS' if bad == 0 else 'FAIL'}  {got.size} samples, "
           f"{bad} mismatches, latency {lat}, {rails} saturated")
 
-raise SystemExit(failures > 0)
+raise SystemExit(int(failures > 0))
