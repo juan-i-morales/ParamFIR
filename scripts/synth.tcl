@@ -31,7 +31,7 @@ proc run_synth {cfg} {
     cd $rd
     set rc [catch {
         create_project -in_memory -part $c(part)
-        read_verilog [require_file $c(dut).v]
+        read_verilog [require_file rtl/$c(dut).v]
         read_mem [file join $rd $coeff_name]
         read_xdc -mode out_of_context $xdc
         synth_design -top $c(dut) -part $c(part) -mode out_of_context \

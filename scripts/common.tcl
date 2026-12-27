@@ -57,25 +57,11 @@ unset -nocomplain env(PYTHONHOME) env(PYTHONPATH)
 
 proc fail {msg} { error "ParamFIR: $msg" }
 
-# Recursive search by file name, skipping Vivado output folders and sim_runs.
-proc find_file {dir name} {
-    set hit [glob -nocomplain -types f -directory $dir $name]
-    if {[llength $hit]} { return [lindex $hit 0] }
-    foreach sub [glob -nocomplain -types d -directory $dir *] {
-        set tail [file tail $sub]
-        if {[string match .* $tail] || [string match *.runs $tail] || [string match *.cache $tail]
-            || [string match *.sim $tail] || [string match *.hw $tail]
-            || [string match *.ip_user_files $tail] || $tail eq "sim_runs"} { continue }
-        set r [find_file $sub $name]
-        if {$r ne ""} { return $r }
-    }
-    return ""
-}
-
-proc require_file {name} {
+# Full path of a repository file, given relative to the repository root.
+proc require_file {path} {
     global root
-    set f [find_file $root $name]
-    if {$f eq ""} { fail "$name not found under $root" }
+    set f [file join $root $path]
+    if {![file isfile $f]} { fail "$path not found under $root" }
     return $f
 }
 

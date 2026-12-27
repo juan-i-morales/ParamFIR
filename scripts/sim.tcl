@@ -44,8 +44,8 @@ proc run_sim {cfg} {
 
     # Copy the sources that are simulated, so the run is self-contained
     set tb "$c(dut)_tb"
-    file copy -force [require_file $c(dut).v] $rd
-    file copy -force [require_file $tb.v] $rd
+    file copy -force [require_file rtl/$c(dut).v] $rd
+    file copy -force [require_file tb/$tb.v] $rd
 
     # 3. Simulation
     set cwd [pwd]
