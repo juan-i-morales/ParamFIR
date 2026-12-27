@@ -10,7 +10,7 @@
 //!   clock enables of all stages, so no derived clocks are used.
 //! - sample_ce pulses every 16 clocks: data_in is captured on that edge.
 //! - data_out has a new sample every clock.
-//! - Latency: 650 clocks. The group delay of the filters, 421 clocks, adds to this.
+//! - Latency: 651 clocks. The group delay of the filters, 421 clocks, adds to this.
 //! - Coefficient files as described in fir_sym and halfband_x2.
 
 `timescale 1ns / 1ps

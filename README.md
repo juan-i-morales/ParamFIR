@@ -175,7 +175,7 @@ Linear-phase FIR with an odd number of symmetric taps and a clock enable `ce`. I
 
 #### `halfband_x2`
 
-Polyphase x2 interpolator for halfband filters of `4k+3` taps, with clock enables `ce_in` and `ce_out`. It uses `(NCoeff+1)/4` DSPs. **Latency**: `(NCoeff+1)/2 + 8` `ce_out` periods, plus the group delay.
+Polyphase x2 interpolator for halfband filters of `4k+3` taps, with clock enables `ce_in` and `ce_out`. It uses `(NCoeff+1)/4` DSPs. **Latency**: `(NCoeff+1)/2 + 9` `ce_out` periods, plus the group delay.
 
 #### `chain_x16`
 
@@ -202,7 +202,7 @@ HB1 has its passband edge at 2.45 MHz, so that it also rejects the image of the 
 
 - Data is rounded and saturated to 16 bits after every stage. With an OFDM-like signal of peak 0.48, the rounding error against floating point is -96.9 dBFS rms.
 - No signal with a peak up to 0.487 of full scale (-6.2 dBFS) can saturate.
-- **Latency**: 650 clocks, plus 421 clocks of filter group delay.
+- **Latency**: 651 clocks, plus 421 clocks of filter group delay.
 
 ![x16 chain response](docs/figures/chain_response.png)
 
