@@ -1,7 +1,7 @@
 //! @title x16 interpolation chain
 //! @author Juan Ignacio Morales (morales.juan.ignacio@gmail.com)
-//! @version 1.1
-//! @date 2026-12-26
+//! @version 1.2
+//! @date 2026-12-27
 //! @brief LTE 5 MHz channel filter followed by four halfbands, 7.68 to 122.88 MS/s, single clock
 //!
 //! One real channel: fir_sym (41 taps) and four halfband_x2 stages (19, 11, 7, 7 taps).
@@ -9,6 +9,8 @@
 //! - clk runs at the output sample rate. A free-running 4-bit counter gives the
 //!   clock enables of all stages, so no derived clocks are used.
 //! - sample_ce pulses every 16 clocks: data_in is captured on that edge.
+//! - sample_ce stays high while rst is active: the data source must ignore it
+//!   (advance only when sample_ce && !rst).
 //! - data_out has a new sample every clock.
 //! - Latency: 651 clocks. The group delay of the filters, 421 clocks, adds to this.
 //! - Coefficient files as described in fir_sym and halfband_x2.
@@ -24,24 +26,51 @@ module chain_x16 #(
     parameter         Coeff_HB3 = "coeff_hb3.dat",  //! HB3 coefficients
     parameter         Coeff_HB4 = "coeff_hb4.dat"   //! HB4 coefficients
 ) (
-    input  wire                       clk,          //! Clock, output sample rate
-    input  wire                       rst,          //! Synchronous reset (active high)
-    input  wire signed [DataBits-1:0] data_in,      //! Input data (signed)
+    output wire signed [DataBits-1:0] data_out,     //! Output data (signed)
     output wire                       sample_ce,    //! data_in is captured when high
-    output wire signed [DataBits-1:0] data_out      //! Output data (signed)
+    input  wire signed [DataBits-1:0] data_in,      //! Input data (signed)
+    input  wire                       rst,          //! Synchronous reset (active high)
+    input  wire                       clk           //! Clock, output sample rate
 );
-    reg [3:0] cnt;
-    always @(posedge clk) begin
-        if (rst) cnt <= 0;
-        else     cnt <= cnt + 1'b1;
+
+    // --------------------------------------------------------------- //
+    //******************** Register Declarations **********************//
+    // --------------------------------------------------------------- //
+    reg [3:0] cnt;                                  //! Free-running phase counter
+
+    // max_fanout lets Vivado replicate the clock enables close to their loads
+    (* max_fanout = 64 *) reg ce16;                 //! Clock enable, 1 of every 16 clocks
+    (* max_fanout = 64 *) reg ce8;                  //! Clock enable, 1 of every 8 clocks
+    (* max_fanout = 64 *) reg ce4;                  //! Clock enable, 1 of every 4 clocks
+    (* max_fanout = 64 *) reg ce2;                  //! Clock enable, 1 of every 2 clocks
+
+    // --------------------------------------------------------------- //
+    //*********************** Wire Declarations ***********************//
+    // --------------------------------------------------------------- //
+    wire signed [DataBits-1:0] y_ch;                //! Channel filter output, 7.68 MS/s
+    wire signed [DataBits-1:0] y1;                  //! HB1 output, 15.36 MS/s
+    wire signed [DataBits-1:0] y2;                  //! HB2 output, 30.72 MS/s
+    wire signed [DataBits-1:0] y3;                  //! HB3 output, 61.44 MS/s
+
+    // --------------------------------------------------------------- //
+    // ************************ Main Code  *************************** //
+    // --------------------------------------------------------------- //
+
+    //! Phase counter
+    always @(posedge clk) begin : phase_counter
+        if (rst)
+            cnt <= 4'd0;
+        else
+            cnt <= cnt + 1'b1;
     end
 
-    // Registered clock enables, decoded one cycle early so that they match cnt.
-    // max_fanout lets Vivado replicate them close to their loads.
-    (* max_fanout = 64 *) reg ce16, ce8, ce4, ce2;
-    always @(posedge clk) begin
+    //! Registered clock enables, decoded one cycle early so that they match cnt
+    always @(posedge clk) begin : clock_enables
         if (rst) begin
-            ce16 <= 1'b1; ce8 <= 1'b1; ce4 <= 1'b1; ce2 <= 1'b1;
+            ce16 <= 1'b1;
+            ce8  <= 1'b1;
+            ce4  <= 1'b1;
+            ce2  <= 1'b1;
         end else begin
             ce16 <= &cnt;
             ce8  <= &cnt[2:0];
@@ -49,10 +78,10 @@ module chain_x16 #(
             ce2  <= cnt[0];
         end
     end
+
     assign sample_ce = ce16;
 
-    wire signed [DataBits-1:0] y_ch, y1, y2, y3;
-
+    // Channel filter and x16 interpolation
     fir_sym #(.DataBits(DataBits), .CoeffBits(CoeffBits), .NCoeff(41), .Coeff_File(Coeff_Ch))
         u_ch (.clk(clk), .rst(rst), .ce(ce16), .data_in(data_in), .data_out(y_ch));
 

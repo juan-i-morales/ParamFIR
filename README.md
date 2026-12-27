@@ -185,6 +185,8 @@ Ports: `clk`, `rst`, `data_in`, `sample_ce` (high when `data_in` is captured, ev
 
 ### x16 chain with halfbands
 
+Diagrams and ports: [docs/fir_sym.md](docs/fir_sym.md), [docs/halfband_x2.md](docs/halfband_x2.md) and [docs/chain_x16.md](docs/chain_x16.md).
+
 `chain_x16` takes one real channel (I or Q) from 7.68 to 122.88 MS/s with 16-bit data. The clock runs at the output rate, and a 4-bit counter gives the clock enables of the five stages.
 
 | Stage | Module | Taps | Output rate (MS/s) | DSP48E1 |
