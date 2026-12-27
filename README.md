@@ -25,7 +25,7 @@ pip install -r scripts/requirements.txt
 
 - Unsigned data (16 bits by default) and Q1.15 coefficients that add up to exactly 1, so the output cannot overflow.
 - **Latency**: 1 clock cycle.
-- Testbench: `tb/fir_tb.v`. Diagram and ports: [docs/fir.md](docs/fir.md).
+- Self-checking testbench: `tb/fir_tb.v`. Diagram and ports: [docs/fir.md](docs/fir.md).
 
 ## 2. Parameterized filters
 

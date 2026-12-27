@@ -66,7 +66,7 @@ module fir_sym #(
     // ************************ Main Code  *************************** //
     // --------------------------------------------------------------- //
 
-    //! Coefficients init from file and symmetry check
+    // Coefficients init from file and symmetry check
     initial begin
         $readmemh(Coeff_File, coeff, 0, NCoeff-1);
         if (NCoeff % 2 != 1) begin

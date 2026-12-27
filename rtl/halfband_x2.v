@@ -77,7 +77,7 @@ module halfband_x2 #(
     // ************************ Main Code  *************************** //
     // --------------------------------------------------------------- //
 
-    //! Coefficients init from file and halfband check
+    // Coefficients init from file and halfband check
     initial begin
         $readmemh(Coeff_File, coeff, 0, NCoeff-1);
         if (NCoeff % 4 != 3) begin

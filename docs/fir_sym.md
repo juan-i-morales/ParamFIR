@@ -74,7 +74,7 @@ that it is found during both simulation and synthesis.
 - delay_line: ( @(posedge clk) )
   - **Type:** always
   - **Description**
-  Coefficients init from file and symmetry check  Delay line 
+  Delay line 
 - output_register: ( @(posedge clk) )
   - **Type:** always
   - **Description**

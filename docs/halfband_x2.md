@@ -85,7 +85,7 @@ that it is found during both simulation and synthesis.
 - delay_line: ( @(posedge clk) )
   - **Type:** always
   - **Description**
-  Coefficients init from file and halfband check  Delay line 
+  Delay line 
 - phase_registers: ( @(posedge clk) )
   - **Type:** always
   - **Description**
