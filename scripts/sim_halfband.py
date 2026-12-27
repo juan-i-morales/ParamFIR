@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Prueba bit a bit de halfband_x2 para las 4 etapas (xsim o Icarus).
+"""Bit-exact test of halfband_x2 for the 4 stages (xsim or Icarus).
 
-Ejecutar desde la raiz del repo: python scripts/sim_halfband.py [--sim iverilog]
+Run from the repository root: python scripts/sim_halfband.py [--sim iverilog]
 """
 import argparse
 import shutil
@@ -11,7 +11,7 @@ import numpy as np
 
 from check_sim import reference_output
 
-STAGES = [(1, 19, 8), (2, 11, 4), (3, 7, 2), (4, 7, 1)]   # etapa, taps, clk/salida
+STAGES = [(1, 19, 8), (2, 11, 4), (3, 7, 2), (4, 7, 1)]   # stage, taps, clocks per output
 NDATA, SEED = 3000, 2
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -23,7 +23,7 @@ def write_hex(path, values):
 def run(cmd, cwd):
     exe = shutil.which(cmd[0])
     if exe is None:
-        raise SystemExit(f"no se encuentra {cmd[0]} en el PATH")
+        raise SystemExit(f"{cmd[0]} not found in PATH")
     r = subprocess.run([exe, *cmd[1:]], cwd=cwd, capture_output=True, text=True)
     if r.returncode:
         raise SystemExit(r.stdout[-2000:] + r.stderr[-2000:])
@@ -41,7 +41,7 @@ for stage, ntaps, div in STAGES:
     rd.mkdir(parents=True)
     h = np.round(np.loadtxt(ROOT / "data" / f"halfband{stage}_M{ntaps}.txt") * 2**15)
     h = h.astype(np.int64)
-    # ruido a fondo de escala, para ejercitar tambien la saturacion
+    # full-scale noise, so that saturation is also exercised
     x = np.random.default_rng(SEED).integers(-32768, 32768, NDATA)
     write_hex(rd / "coeff.dat", h)
     write_hex(rd / "input_signal.dat", x)
@@ -61,16 +61,16 @@ for stage, ntaps, div in STAGES:
     if f"CFG: NCoeff={ntaps} Div={div} NData={NDATA}" not in log:
         raise SystemExit(log[-2000:])
 
-    # modelo: misma funcion que verifica firx2_param, sin sus 2 ciclos de latencia
+    # model: same function that checks firx2_param, without its latency offset
     up = np.repeat(np.r_[x, np.zeros(2, int)], 2)
     ref = reference_output(up, h, 16, 16, True)[2:]
-    lat = 2 * ((ntaps + 1) // 4) + 8
-    exp = np.r_[np.zeros(lat, int), ref][: 2 * NDATA]
+    lat = 2 * ((ntaps + 1) // 4) + 9     # ce_out periods, counting the capture edge
+    exp = np.r_[np.zeros(lat - 1, int), ref][: 2 * NDATA]
     got = np.array((rd / "out.txt").read_text().split(), dtype=np.int64)
     bad = np.count_nonzero(got != exp) if got.size == exp.size else -1
     rails = np.count_nonzero((exp == 32767) | (exp == -32768))
     failures += bad != 0
-    print(f"HB{stage}: {'PASS' if bad == 0 else 'FAIL'}  {got.size} muestras, "
-          f"{bad} distintas, latencia {lat}, {rails} saturadas")
+    print(f"HB{stage}: {'PASS' if bad == 0 else 'FAIL'}  {got.size} samples, "
+          f"{bad} mismatches, latency {lat}, {rails} saturated")
 
 raise SystemExit(failures > 0)

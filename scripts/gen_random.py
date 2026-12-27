@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Paso 2: entrada aleatoria y referencia en punto fijo del filtro de canal (41 taps)."""
+"""Random input and fixed-point reference of the channel filter (41 taps)."""
 from pathlib import Path
 import shutil
 import numpy as np
@@ -22,18 +22,18 @@ p.add_argument("--coeff-bits", type=int, default=16)
 a = p.parse_args()
 run, coeff = a.run_dir, a.coeff_file
 
-# entrada: ruido blanco uniforme en +/-AMP del fondo de escala
+# input: uniform white noise within +/-AMP of full scale
 amax = int(AMP * 2**(a.data_bits - 1))
 x = np.random.default_rng(SEED).integers(-amax, amax + 1, N)
 run.mkdir(parents=True, exist_ok=True)
 write_hex_file(run / "input_signal.dat", x, a.data_bits)
 
-# referencia: misma aritmetica que el RTL
+# reference: same arithmetic as the RTL
 c = read_hex_file(coeff, 16)
 y = reference_output(x, c, 16, 16, False)
 rails = np.count_nonzero((y >= 32767) | (y <= -32768))
 
-# estimacion H1 = Sxy / Sxx (Welch)
+# H1 estimate = Sxy / Sxx (Welch)
 kw = dict(fs=FS, window="blackmanharris", nperseg=4096, noverlap=3072, detrend=False)
 f, sxx = welch(x.astype(float), **kw)
 _, sxy = csd(x.astype(float), y.astype(float), **kw)
@@ -41,12 +41,12 @@ H = 20 * np.log10(np.abs(sxy / sxx))
 
 ripple = np.abs(H[f <= FP]).max()
 stop = H[f >= FST].max()
-print(f"muestras: {N}   semilla: {SEED}   |x| max: {np.abs(x).max()}")
-print(f"|y| max: {np.abs(y).max()}   muestras saturadas: {rails}")
-print(f"rizado estimado (0-2.25 MHz): {ripple:.3f} dB")
-print(f"rechazo estimado (>= 2.75 MHz): {-stop:.2f} dB")
+print(f"samples: {N}   seed: {SEED}   |x| max: {np.abs(x).max()}")
+print(f"|y| max: {np.abs(y).max()}   saturated samples: {rails}")
+print(f"estimated ripple (0-2.25 MHz): {ripple:.3f} dB")
+print(f"estimated rejection (>= 2.75 MHz): {-stop:.2f} dB")
 
-# figura: estimacion frente a la respuesta de los coeficientes
+# figure: estimate against the response of the coefficients
 ideal = 20 * np.log10(np.abs(np.fft.rfft(c / 2**15, 4096)))
 plt.figure(figsize=(10, 5))
 plt.plot(f / 1e6, ideal, label="coefficients")
@@ -54,4 +54,4 @@ plt.plot(f / 1e6, H, "--", label="random noise (H1)")
 plt.axhline(-60, color="k", lw=0.8)
 plt.xlabel("Frequency (MHz)"); plt.ylabel("Magnitude (dB)")
 plt.ylim(-90, 5); plt.grid(True); plt.legend(); plt.tight_layout()
-plt.savefig(run / "respuesta_ruido.png", dpi=120)
+plt.savefig(run / "noise_response.png", dpi=120)

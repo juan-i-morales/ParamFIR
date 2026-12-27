@@ -8,7 +8,7 @@ The examples go from the simplest to the most complex:
 |---|---|---|
 | [1. Basic filter](#1-basic-filter) | `fir` | 4 taps with fixed coefficients and unsigned data |
 | [2. Parameterized filters](#2-parameterized-filters) | `fir_param`, `firx2_param` | Any number of taps and word length, signed data, coefficients designed in Python, x2 interpolation |
-| [3. LTE 5 MHz chain](#3-lte-5-mhz-interpolation-chain) | `fir_sym`, `halfband_x2`, `chain_x16` | A real specification: channel filter and x16 interpolation with halfbands, 7.68 to 122.88 MS/s |
+| [3. LTE 5 MHz chain](#3-lte-5-mhz-interpolation-chain) | `fir_sym`, `halfband_x2`, `chain_x16` | A worked specification: channel filter and x16 interpolation with halfbands, 7.68 to 122.88 MS/s |
 
 ## Requirements
 
@@ -130,7 +130,9 @@ Diagrams and ports: [docs/fir_param.md](docs/fir_param.md) and [docs/firx2_param
 
 ## 3. LTE 5 MHz interpolation chain
 
-The last level applies the above to a concrete case: LTE 5 MHz baseband I/Q samples at 7.68 MS/s, 16 bits, that must be filtered (ripple below 0.2 dB up to 2.25 MHz, at least 60 dB of rejection from 2.75 MHz) and interpolated by 16 to 122.88 MS/s. It is built in two steps: first the channel filter, then the halfband stages.
+The last level applies the above to a concrete case: LTE 5 MHz baseband I/Q samples at 7.68 MS/s, 16 bits, that must be filtered (passband ripple within ±0.2 dB up to 2.25 MHz, at least 60 dB of rejection from 2.75 MHz) and interpolated by 16 to 122.88 MS/s. It is built in two steps: first the channel filter, then the halfband stages.
+
+These limits are a specification chosen for this project, inspired by the LTE 5 MHz numerology. They are not 3GPP requirements, and EVM and ACLR are not evaluated.
 
 ### Channel filter
 
@@ -138,7 +140,7 @@ A 41-tap low-pass channel filter for I/Q baseband samples at 7.68 MS/s with 16-b
 
 | | Specification | Q1.15 coefficients | Random-noise test |
 |---|---|---|---|
-| Passband ripple (0 to 2.25 MHz) | < 0.2 dB | 0.150 dB | 0.158 dB |
+| Passband ripple (0 to 2.25 MHz) | ±0.2 dB | 0.150 dB | 0.158 dB |
 | Stopband rejection (from 2.75 MHz) | >= 60 dB | 60.76 dB | 60.79 dB |
 
 ![Channel filter response](docs/figures/channel_response.png)
@@ -197,7 +199,7 @@ HB1 has its passband edge at 2.45 MHz, so that it also rejects the image of the 
 
 | Whole chain | Specification | Floating point | Q1.15 coefficients | Fixed-point model, random noise |
 |---|---|---|---|---|
-| Passband ripple (0 to 2.25 MHz) | < 0.2 dB | 0.152 dB | 0.149 dB | 0.155 dB |
+| Passband ripple (0 to 2.25 MHz) | ±0.2 dB | 0.152 dB | 0.149 dB | 0.155 dB |
 | Rejection (from 2.75 MHz) | >= 60 dB | 61.38 dB | 61.28 dB | 61.26 dB |
 
 - Data is rounded and saturated to 16 bits after every stage. With an OFDM-like signal of peak 0.48, the rounding error against floating point is -96.9 dBFS rms.

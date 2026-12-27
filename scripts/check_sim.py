@@ -16,8 +16,9 @@ Example
         --signal-file input_signal.dat --out out.txt --data-bits 16 --coeff-bits 16
 
 Latency model (clock cycles between a sample entering data_in and its first
-contribution to data_out): 1 for fir_param, 2 for firx2_param. Line j of
-out.txt is the output after rising edge j-1, so line 0 is skipped.
+contribution to data_out, counting the capture edge): 2 for fir_param, 3 for
+firx2_param. Line j of out.txt is the output after rising edge j-1, so line 0
+is skipped and the offsets used below are 1 and 2.
 """
 
 from __future__ import annotations

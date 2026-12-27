@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Prueba bit a bit de fir_sym con el filtro de canal (xsim o Icarus).
+"""Bit-exact test of fir_sym with the channel filter (xsim or Icarus).
 
-Ejecutar desde la raiz del repo: python scripts/sim_fir_sym.py [--sim iverilog]
+Run from the repository root: python scripts/sim_fir_sym.py [--sim iverilog]
 """
 import argparse
 import shutil
@@ -22,7 +22,7 @@ def write_hex(path, values):
 def run(cmd, cwd):
     exe = shutil.which(cmd[0])
     if exe is None:
-        raise SystemExit(f"no se encuentra {cmd[0]} en el PATH")
+        raise SystemExit(f"{cmd[0]} not found in PATH")
     r = subprocess.run([exe, *cmd[1:]], cwd=cwd, capture_output=True, text=True)
     if r.returncode:
         raise SystemExit(r.stdout[-2000:] + r.stderr[-2000:])
@@ -37,7 +37,7 @@ failures = 0
 h = np.round(np.loadtxt(ROOT / "data" / "channel_M41.txt") * 2**15).astype(np.int64)
 x = np.random.default_rng(SEED).integers(-32768, 32768, NDATA)
 
-for div in (16, 1):                       # clocks por muestra
+for div in (16, 1):                       # clocks per sample
     rd = ROOT / "sim_runs" / f"fir_sym_div{div}"
     shutil.rmtree(rd, ignore_errors=True)
     rd.mkdir(parents=True)
@@ -59,14 +59,14 @@ for div in (16, 1):                       # clocks por muestra
     if f"CFG: NCoeff={h.size} Div={div} NData={NDATA}" not in log:
         raise SystemExit(log[-2000:])
 
-    ref = reference_output(np.r_[x, 0], h, 16, 16, False)[1:]   # sin latencia
-    lat = (h.size - 1) // 2 + 4
-    exp = np.r_[np.zeros(lat, int), ref][:NDATA]
+    ref = reference_output(np.r_[x, 0], h, 16, 16, False)[1:]   # without latency
+    lat = (h.size - 1) // 2 + 5          # ce periods, counting the capture edge
+    exp = np.r_[np.zeros(lat - 1, int), ref][:NDATA]
     got = np.array((rd / "out.txt").read_text().split(), dtype=np.int64)
     bad = np.count_nonzero(got != exp) if got.size == exp.size else -1
     rails = np.count_nonzero((exp == 32767) | (exp == -32768))
     failures += bad != 0
-    print(f"fir_sym div={div}: {'PASS' if bad == 0 else 'FAIL'}  {got.size} muestras, "
-          f"{bad} distintas, latencia {lat}, {rails} saturadas")
+    print(f"fir_sym div={div}: {'PASS' if bad == 0 else 'FAIL'}  {got.size} samples, "
+          f"{bad} mismatches, latency {lat}, {rails} saturated")
 
 raise SystemExit(failures > 0)
