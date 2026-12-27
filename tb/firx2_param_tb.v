@@ -46,6 +46,9 @@ module firx2_param_tb;
     // --------------------------------------------------------------- //
     wire [DataBits-1:0]     data_out;               //! Output data
     wire [DataBits-1:0]     data_in;                //! Input data
+    wire [DataBits-1:0]     data_dut;               //! DUT input: random when it must be ignored
+    wire                    sample_ce;              //! DUT captures data_dut when high
+    reg  [DataBits-1:0]     junk = 0;               //! Random data for the ignored cycles
 
     // --------------------------------------------------------------- //
     //*********************** DUT Instantiation ***********************//
@@ -61,8 +64,9 @@ module firx2_param_tb;
     ) firx2_param_i (
         // Data Signals
         .data_out   (data_out),
-        .data_in    (data_in),
+        .data_in    (data_dut),
         // Control Signals
+        .sample_ce  (sample_ce),
         .rst        (rst),
         .clk        (clk)
     );
@@ -111,6 +115,12 @@ module firx2_param_tb;
     end
 
     assign data_in = (idx >= 0 && idx < NData) ? data_mem[idx] : {DataBits{1'b0}};
+
+    // The DUT must use data_in only when sample_ce is high. Feeding it random data
+    // otherwise makes the bit-exact check fail if sample_ce marks the wrong edge.
+    // data_in itself stays clean for the VCD analysis.
+    always @(negedge clk) junk <= $random;
+    assign data_dut = (sample_ce === 1'b0) ? junk : data_in;
 
     //-------------------------- Generate Clock ------------------------------
     initial

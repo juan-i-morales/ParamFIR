@@ -52,7 +52,7 @@ Ports: `data_in`, `data_out` (signed), `rst` (synchronous, active high), `clk`.
 
 ### `firx2_param`
 
-Same interface plus zero insertion: the output is a x2 interpolation of the input. The scaling is compensated (shift by `CoeffBits-2`), so the coefficients must have unity DC gain. Input samples must be held for two clock cycles. **Latency**: 3 clock cycles plus the group delay.
+Same interface plus zero insertion: the output is a x2 interpolation of the input. The scaling is compensated (shift by `CoeffBits-2`), so the coefficients must have unity DC gain. `sample_ce` is high when `data_in` is captured (every other clock); a source can also just hold each sample for two clock cycles. **Latency**: 3 clock cycles plus the group delay.
 
 ### Coefficients with Python
 

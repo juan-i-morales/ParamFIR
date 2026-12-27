@@ -1,7 +1,7 @@
 //! @title Parameterized interpolation FIR filter (x2)
 //! @author Juan Ignacio Morales (morales.juan.ignacio@gmail.com)
-//! @version 2.0
-//! @date 2026-12-19
+//! @version 2.1
+//! @date 2026-12-27
 //! @brief Interpolation x2 FIR filter (zero insertion + low-pass) with parameterized taps, rounded and saturated output
 //!
 //! Interpolator by two: a zero is inserted after every input sample and the
@@ -13,10 +13,13 @@
 //! - Coefficients are Q1.(CoeffBits-1) words read from Coeff_File with $readmemh.
 //! - The accumulator is wide enough for the worst-case bit growth. The output is
 //!   rounded half-up and saturated to the DataBits range.
-//! - Input timing: data_in is sampled on every other clock edge, the one where
-//!   the internal toggle is 0 (first edge after reset). Hold each input sample
-//!   for two clock cycles, aligned to that phase. Samples presented on the
-//!   other edges are discarded.
+//! - Input timing: data_in is captured on every other clock edge, the one where
+//!   sample_ce is high (first edge after reset); it is ignored on the others.
+//!   A source that holds each sample for two clock cycles loses none, whatever
+//!   its alignment, but the latency is one cycle longer if it starts while
+//!   sample_ce is low.
+//! - sample_ce stays high while rst is active: the data source must ignore it
+//!   (advance only when sample_ce && !rst).
 //! - Latency: 3 clock cycles. A sample captured at edge n appears at data_out
 //!   after edge n+2, plus the group delay (NCoeff-1)/2 of the filter.
 
@@ -29,6 +32,7 @@ module firx2_param #(
     parameter         Coeff_File = "M81_coefficients.dat"  //! Coefficients filename
 ) (
     output signed [DataBits-1:0] data_out,                 //! Output data (signed)
+    output                       sample_ce,                //! data_in is captured when high
     input  signed [DataBits-1:0] data_in,                  //! Input data (signed)
     input                        rst,                      //! Synchronous reset (active high)
     input                        clk                       //! Clock
@@ -67,6 +71,9 @@ module firx2_param #(
     // --------------------------------------------------------------- //
     // ************************ Main Code  *************************** //
     // --------------------------------------------------------------- //
+
+    // Input phase: high before the clock edge that captures data_in
+    assign sample_ce = ~toggle;
 
     //! Coefficients init from file
     initial begin
