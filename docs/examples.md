@@ -2,6 +2,16 @@
 
 [Back to the README](../README.md)
 
+## FIR structure
+
+A direct-form FIR filter with `N` taps: a delay line, one multiplier per coefficient and the sum of the products.
+
+![Direct-form FIR structure](figures/fir_generic_structure.svg)
+
+`y[n] = h[0]·x[n] + h[1]·x[n-1] + ... + h[N-1]·x[n-N+1]`
+
+In `fir` and `fir_param`, `x[n-k]` is held in `register[k]`. Scaling, rounding, saturation and output pipeline registers depend on each module and are not shown.
+
 ## Coefficient design with Python
 
 Default configuration (14 taps, 16 bits, `f_clk` = 50 MHz, cutoff `f_clk/25` = 2 MHz).
