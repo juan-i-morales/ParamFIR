@@ -271,7 +271,7 @@ vivado -mode batch -nojournal -log vivado.log -source scripts\synth_chain.tcl
 - The channel filter is also verified with random noise (`stim=noise`).
 - `fir_sym`, `halfband_x2` and `chain_x16` are bit-exact against the model in xsim.
 - GitHub Actions runs the testbenches with Icarus Verilog on every push to `main` and on pull requests. It does not run Vivado, so synthesis and timing are not checked there.
-- Implementation results exist for the channel filter on `fir_param` at 7.68 MHz and for the chain at 122.88 MHz. Timing of the 81-tap filter at 50 MHz has not been measured.
+- Implementation results exist for the channel filter on `fir_param` at 7.68 MHz and for the chain at 122.88 MHz. The 81-tap `firx2_param` does not meet timing at 50 MHz; it is a functional example only.
 
 ## Troubleshooting
 
