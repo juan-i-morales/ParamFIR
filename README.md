@@ -10,6 +10,22 @@ The examples go from the simplest to the most complex:
 | [2. Parameterized filters](#2-parameterized-filters) | `fir_param`, `firx2_param` | Any number of taps and word length, signed data, coefficients designed in Python, x2 interpolation |
 | [3. LTE 5 MHz chain](#3-lte-5-mhz-interpolation-chain) | `fir_sym`, `halfband_x2`, `chain_x16` | A worked specification: channel filter and x16 interpolation with halfbands, 7.68 to 122.88 MS/s |
 
+## Scope and interface
+
+This repository contains the digital signal processing chain only: channel filtering and x16 interpolation. It ends at the output of `chain_x16`. Digital modulation (PWM) is outside its scope and belongs to a separate repository.
+
+`chain_x16` processes one real channel, so I/Q needs two instances.
+
+| Item | Value |
+|---|---|
+| Clock | `clk`, 122.88 MHz; `rst` is synchronous and active high |
+| Input | `data_in`, 16-bit signed, 7.68 MS/s, captured when `sample_ce` is high (every 16 clocks) |
+| Output | `data_out`, 16-bit signed, 122.88 MS/s, a new sample every clock; there is no valid flag |
+| Gain | Unity in the passband |
+| Latency | 651 clocks plus 421 clocks of group delay (1072 clocks, 8.72 µs) |
+
+While `rst` is high, `data_out` is zero and `sample_ce` stays high, so the data source must advance only when `sample_ce && !rst`.
+
 ## Requirements
 
 - Vivado (tested with 2021.2) with `xvlog`, `xelab` and `xsim` in the `PATH`. Icarus Verilog is also supported (`simulator=iverilog`).
@@ -254,6 +270,7 @@ vivado -mode batch -nojournal -log vivado.log -source scripts\synth_chain.tcl
 - For `firx2_param`, the test vector holds each sample for two clock cycles (`fir_coeff.py --hold 2`), as a 25 MS/s source would.
 - The channel filter is also verified with random noise (`stim=noise`).
 - `fir_sym`, `halfband_x2` and `chain_x16` are bit-exact against the model in xsim.
+- GitHub Actions runs the testbenches with Icarus Verilog on every push to `main` and on pull requests. It does not run Vivado, so synthesis and timing are not checked there.
 - Implementation results exist for the channel filter on `fir_param` at 7.68 MHz and for the chain at 122.88 MHz. Timing of the 81-tap filter at 50 MHz has not been measured.
 
 ## Troubleshooting
