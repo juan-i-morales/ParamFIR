@@ -171,7 +171,7 @@ vivado -mode batch -nojournal -log vivado.log -source scripts\impl.tcl -tclargs 
 
 #### `fir_sym`
 
-Linear-phase FIR with an odd number of symmetric taps and a clock enable `ce`. It uses `(NCoeff+1)/2` DSPs. Output scaling as in `fir_param`. **Latency**: `(NCoeff-1)/2 + 4` `ce` periods, plus the group delay.
+Linear-phase FIR with an odd number of symmetric taps and a clock enable `ce`. It uses `(NCoeff+1)/2` DSPs. Output scaling as in `fir_param`. **Latency**: `(NCoeff-1)/2 + 5` `ce` periods, plus the group delay.
 
 #### `halfband_x2`
 
